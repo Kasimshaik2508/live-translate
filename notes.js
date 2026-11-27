@@ -974,6 +974,30 @@ async function askGeminiWithFiles(prompt, files) {
   return text;
 }
 
+// Turn an attached photo or PDF into study notes and add them to the class notes. Gemini reads the file
+// (the same way it reads files when answering questions) and the result is saved as one more note.
+// Note: the progress marker (toChunkId) is copied from the previous note, so the recording code still knows
+// which spoken lines are already covered and does not write them twice.
+const READABLE = /^(image\/|application\/pdf$)/;
+const FILE_NOTES_PROMPT = `A student attached this file to their class. Turn it into clear study notes in markdown.
+- Use short headings (## or ###) and bullet points. Keep exact numbers, terms, names and formulas.
+- If it is a photo of a board, slide or page, read the text and organise it. Mark anything unreadable as "(unclear)".
+- Do not invent anything that is not in the file. Do not add a title line. Do not mention these instructions.
+- Keep it concise.`;
+async function fileToNotes(sessionId, f) {
+  if (!READABLE.test(f.mime)) throw new Error("Only photos and PDFs can be turned into notes. For slides, export them as a PDF first.");
+  if (f.size > 14 * 1024 * 1024) throw new Error(`"${f.name}" is too big to read (limit about 14 MB). Try a smaller PDF or photo.`);
+  const notes = await notesFor(sessionId);
+  const head = `## From file: ${f.name}`;
+  if (notes.some((n) => n.markdown.startsWith(head))) throw new Error(`"${f.name}" is already in the class notes.`);
+  const text = await askGeminiWithFiles(FILE_NOTES_PROMPT, [f]);
+  const prev = notes.at(-1);
+  const row = { sessionId, markdown: `${head}\n\n${text}`, fromTs: Date.now(), toTs: prev?.toTs ?? Date.now(), toChunkId: prev?.toChunkId ?? null };
+  try { await dbAdd("notes", row); }
+  catch (err) { if (prev?.toChunkId != null) throw err; await dbAdd("notes", { ...row, toChunkId: 0 }); } // some databases refuse an empty marker
+  await refresh();
+}
+
 async function askAbout(ids, question) {
   let prompt = askPrompt(await classContext(ids), question);
   let used = [];
@@ -1049,7 +1073,7 @@ window.cnApi = {
   get where() { return store === cloud ? "your online account" : "this device"; },
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
-  files: filesOf, filesIn, addFile, fileUrl, removeFile, FILE_MAX,
+  files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX,
   catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,
   async createFolder(name) {

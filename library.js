@@ -307,11 +307,11 @@ const askText = ({ title, text = "", value = "", ok = "Save", placeholder = "" }
         h("button", { type: "submit" }, ok))));
   setTimeout(() => { input.focus(); input.select(); }, 30);
 });
-const askConfirm = ({ title, text, ok = "Delete" }) => dialog((dlg, finish) => {
+const askConfirm = ({ title, text, ok = "Delete", cancel = "Cancel", danger = true }) => dialog((dlg, finish) => {
   dlg.append(h("h3", {}, title), h("p", {}, text),
     h("div", { class: "lm-acts" },
-      h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Cancel"),
-      h("button", { type: "button", class: "danger", onclick: () => finish(true) }, ok)));
+      h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, cancel),
+      h("button", { type: "button", class: danger ? "danger" : "", onclick: () => finish(true) }, ok)));
 });
 // Choose a folder for a class (or "no folder"), or make a new one right there.
 const askFolder = (session) => dialog((dlg, finish) => {
@@ -734,10 +734,27 @@ async function uploadFiles(target, list) {
   }
   if (done) toast(`Added ${done} file${done === 1 ? "" : "s"}.`);
   if (key === targetKey(currentTarget() ?? { sessionId: -1 })) { renderFiles(target); renderPending(); }
+  if (done && target.sessionId != null) offerNotesFromFiles(target.sessionId, S.recent[key] ?? []);
 }
 
 // open in a new tab. The tab is opened first (inside the click) and pointed at the link afterwards,
 // because browsers block pop-ups that are opened after waiting for a network request.
+// After attaching photos or PDFs to a class, offer to read them into the class notes as well.
+async function offerNotesFromFiles(sessionId, ids) {
+  let list = [];
+  try { list = (await A().files(sessionId)).filter((f) => ids.includes(f.id) && A().canReadFile(f)); } catch { return; }
+  if (!list.length) return;
+  const yes = await askConfirm({ title: "Add these to the class notes too?", ok: "Add to notes", cancel: "Not now", danger: false,
+    text: `Gemini will read ${list.length === 1 ? `"${list[0].name}"` : `${list.length} files`} and add the content as notes in this class. You can also do this later from a file's ⋯ menu.` });
+  if (yes) for (const f of list) await notesFromFile(sessionId, f);
+}
+async function notesFromFile(sessionId, f) {
+  toast(`Reading "${f.name}" into the notes…`, 60000);
+  try { await A().fileToNotes(sessionId, f); toast(`Added notes from "${f.name}".`); }
+  catch (err) { fail(err); }
+  if (S.sel === sessionId) renderSummary(sessionById(sessionId));
+}
+
 async function openFile(f, download = false) {
   const tab = download ? null : window.open("", "_blank");
   try {
@@ -777,6 +794,7 @@ async function renderFiles(target) {
     if (/^image\//.test(f.mime)) A().fileUrl(f).then((u) => { if (thumb.isConnected) thumb.replaceChildren(h("img", { src: u, alt: "", loading: "lazy" })); }).catch(() => {});
     const more = h("button", { type: "button", class: "lm-more", "aria-label": `Options for ${f.name}`,
       onclick: (e) => { e.stopPropagation(); openMenu(more, [
+        ...(target.sessionId != null && A().canReadFile(f) ? [{ label: "Add to class notes", run: () => notesFromFile(target.sessionId, f) }] : []),
         { label: "Open", run: () => openFile(f) },
         { label: "Download", run: () => openFile(f, true) },
         { label: "Remove", danger: true, run: () => removeFileUi(target, f) },
