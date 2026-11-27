@@ -294,6 +294,7 @@ panel.innerHTML = `
     <select id="cnSession" hidden></select>
     <p class="note" id="cnIntro" style="margin-top:0">Optional: name the class, or choose a type. Notes record when <b>Class notes</b> is switched on above and the session is started. For a Google Meet or Zoom call, choose type <b>Meeting</b>. To add to an old class, use <b>Continue recording</b> on the Class notes page.</p>
     <label>Start as <select id="cnPick"></select></label>
+    <p id="cnFolderNote" class="note" hidden></p>
     <div id="cnKindRow" style="margin-top:10px">
       <label>Type <select id="cnKind">
         <option value="class">Class (lecture notes)</option>
@@ -437,10 +438,13 @@ $("cnStart").onclick = async () => {
     if (pick === "new") {
       const started = Date.now();
       const kind = $("cnKind").value === "meeting" ? "meeting" : "class";
+      const folder = folders.find((f) => f.id === nextFolderId); // set by "Start class in this folder"
       const title = $("cnTitle").value.trim()
-        || `${kind === "meeting" ? "Meeting" : "Class"} ${new Date(started).toLocaleDateString()}`;
-      const id = await dbAdd("sessions", { title, kind, startedAt: started, endedAt: null });
-      current = { id, title, kind, startedAt: started, endedAt: null };
+        || `${folder ? `${folder.name} · ` : ""}${kind === "meeting" ? "Meeting" : "Class"} ${new Date(started).toLocaleDateString()}`;
+      const folderId = folder ? folder.id : null;
+      const id = await dbAdd("sessions", { title, kind, startedAt: started, endedAt: null, ...(foldersOk ? { folderId } : {}) });
+      current = { id, title, kind, startedAt: started, endedAt: null, folderId };
+      setNextFolder(null);
     } else {
       // CONTINUE a previous class: reuse the same session, so new lines and new notes are
       // added to it. Its old transcript and notes stay untouched, and the last notes are shown
@@ -465,7 +469,26 @@ $("cnStart").onclick = async () => {
 };
 
 // Picking an existing class hides the title box (the title already exists).
-$("cnPick").onchange = () => { $("cnTitle").hidden = $("cnPick").value !== "new"; checkSameName(); };
+$("cnPick").onchange = () => {
+  $("cnTitle").hidden = $("cnPick").value !== "new";
+  if ($("cnPick").value !== "new") setNextFolder(null); // continuing an old class: it keeps its own folder
+  checkSameName();
+};
+
+// "Start class in this folder": the NEXT new class is saved inside that folder. A line in the setup card
+// says so, with a button to undo it. null = no folder.
+let nextFolderId = null;
+function setNextFolder(id) {
+  nextFolderId = id;
+  const box = $("cnFolderNote");
+  const folder = folders.find((f) => f.id === id);
+  if (!folder) { box.hidden = true; box.replaceChildren(); return; }
+  const undo = document.createElement("button");
+  undo.type = "button"; undo.className = "secondary small"; undo.textContent = "Don't use the folder";
+  undo.onclick = () => setNextFolder(null);
+  box.replaceChildren(document.createTextNode(`The new class will be saved in the folder "${folder.name}". `), undo);
+  box.hidden = false;
+}
 
 // Same-name check. If you type a title that matches a class you already have, we do NOT silently make a
 // second copy. We tell you and offer one click to add to the old class (the same thing as picking
@@ -1053,6 +1076,16 @@ async function exportMarkdown(id) {
 
 // Continue an old class: pick it in the (hidden-from-notes-page) "Start as" list on the Live page; the
 // session button there then adds new lines and notes to it. Returns a message if it cannot be done now.
+// Prepare a NEW class that will be saved in a folder (folderId null = no folder).
+function startInFolder(folderId) {
+  if (current) return `"${current.title}" is still recording. End that class session first.`;
+  const pick = $("cnPick");
+  pick.value = "new";
+  pick.onchange();
+  setNextFolder(folderId != null && foldersOk ? folderId : null);
+  return "";
+}
+
 function continueClass(id) {
   if (current && current.id !== id) return `"${current.title}" is still recording. End that class session first.`;
   if (current) return "";
@@ -1071,6 +1104,7 @@ window.cnApi = {
   get ready() { return store === cloud ? !!activeUserId : true; },
   get userKey() { return store === cloud ? String(activeUserId) : "device"; },
   get where() { return store === cloud ? "your online account" : "this device"; },
+  startInFolder,
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
   files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX,

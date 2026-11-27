@@ -104,6 +104,7 @@ css.textContent = `
   /* left: library */
   .lm-libhead { display: flex; align-items: center; gap: 8px; padding: 16px 16px 8px; }
   .lm-libhead h2 { flex: 1; margin: 0; font-size: 1.1rem; }
+  .lm-libhead button { flex: none; white-space: nowrap; padding: 8px 12px; gap: 6px; }
   .lm-search { padding: 0 16px 10px; }
   .lm-search input { padding: 9px 14px; border-radius: 12px; font-size: .95rem; }
   .lm-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 14px; overscroll-behavior: contain; }
@@ -397,7 +398,9 @@ function renderList() {
   lib.replaceChildren();
   const newFolder = h("button", { type: "button", class: "secondary small", onclick: () => makeFolder() }, icon("plus", "") , "Folder");
   newFolder.querySelector(".lm-ic").style.cssText = "width:14px;height:14px";
-  lib.append(h("div", { class: "lm-libhead" }, h("h2", {}, "Classes"), newFolder));
+  const newClass = h("button", { type: "button", class: "small", title: "Start recording a new class", onclick: () => startClassIn(null) }, icon("live"), "New class");
+  newClass.querySelector(".lm-ic").style.cssText = "width:14px;height:14px";
+  lib.append(h("div", { class: "lm-libhead" }, h("h2", {}, "Classes"), newFolder, newClass));
   if (imp) lib.append(imp); // "Found N old classes on this device" lives from notes.js; show it here
   const search = h("input", { type: "text", placeholder: "Search classes", value: S.q, "aria-label": "Search classes",
     oninput: (e) => { S.q = e.target.value; renderListBody(); } });
@@ -428,6 +431,7 @@ function renderListBody() {
     const open = q ? true : S.open.has(f.id);
     const more = h("button", { type: "button", class: "lm-more", "aria-label": `Options for folder ${f.name}`,
       onclick: (e) => { e.stopPropagation(); openMenu(more, [
+        { label: "Start class in this folder", run: () => startClassIn(f.id) },
         { label: "Add files to folder…", run: () => { openFolderFiles(f.id); pickFor = { folderId: f.id }; picker.click(); } },
         { label: "Rename folder", run: () => renameFolder(f) },
         { label: "Delete folder", danger: true, run: () => removeFolder(f) },
@@ -553,6 +557,18 @@ async function removeClass(s) {
     if (S.sel === s.id) { S.sel = null; S.view = "list"; }
     renderAll();
   } catch (err) { fail(err); }
+}
+
+// Start a NEW class that is saved in a folder: go to the Live page with the folder remembered. Press Start
+// class session there and the class is created inside that folder.
+function startClassIn(folderId) {
+  const problem = A().startInFolder(folderId);
+  if (problem) { toast(problem, 6000); return; }
+  const notesChip = $("#featNotes");
+  if (!$("#sessionBtn").classList.contains("live") && notesChip && notesChip.getAttribute("aria-pressed") !== "true") notesChip.click();
+  const folder = A().folders.find((f) => f.id === folderId);
+  setPage("live", { remember: false });
+  toast(folder ? `Ready: the new class will be saved in "${folder.name}". Press Start class session.` : "Ready for a new class. Press Start class session.", 7000);
 }
 
 // Continue recording = go to the Live page with this class chosen in "Start as". The session button there
@@ -899,7 +915,10 @@ function renderFolderPane() {
   col.append(h("div", { class: "lm-head", id: "lmHead" },
     h("button", { type: "button", class: "lm-back", "aria-label": "Back to classes", onclick: () => { S.view = "list"; page.dataset.view = "list"; } }, icon("back")),
     h("div", { class: "lm-htext" }, h("h2", {}, general ? "General files" : folder.name),
-      h("small", {}, general ? "Not tied to any class or folder" : `Folder files · shared by ${classes.length} class${classes.length === 1 ? "" : "es"}`))));
+      h("small", {}, general ? "Not tied to any class or folder" : `Folder files · shared by ${classes.length} class${classes.length === 1 ? "" : "es"}`)),
+    (() => { const b = h("button", { type: "button", class: "small lm-cont", onclick: () => startClassIn(general ? null : folder.id) },
+      icon("live"), h("span", { class: "lm-cont-txt" }, general ? "New class" : "Start class here"));
+      b.querySelector(".lm-ic").style.cssText = "width:16px;height:16px"; return b; })()));
   const files = h("div", { class: "lm-files", id: "lmFiles" });
   const inner = h("div", { class: "lm-inner" }, files);
   if (!general) {
