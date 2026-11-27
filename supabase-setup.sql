@@ -45,3 +45,8 @@ create policy "class-files add own" on storage.objects for insert to authenticat
 drop policy if exists "class-files delete own" on storage.objects;
 create policy "class-files delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'class-files' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- 3) Files can belong to a FOLDER or to nothing ("General files"), not only to a class
+alter table public.class_files alter column session_id drop not null;
+alter table public.class_files
+  add column if not exists folder_id bigint references public.class_folders(id) on delete cascade;

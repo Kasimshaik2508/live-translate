@@ -25,7 +25,7 @@ import { GoogleGenAI } from "https://cdn.jsdelivr.net/npm/@google/genai@2.29.1/+
 import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, toRow, fromRow, pageAll,
-} from "./notes-core.js?v=7";
+} from "./notes-core.js?v=8";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -887,14 +887,31 @@ const BUCKET = "class-files";
 const FILE_MAX = 50 * 1024 * 1024; // 50 MB each (also the bucket's limit)
 const AI_FILE_MAX_TOTAL = 12 * 1024 * 1024, AI_FILE_COUNT = 4;
 
+// A file belongs to ONE place: a class ({sessionId}), a folder ({folderId}) shared by every class in it,
+// or neither ({} = "General files", for things that belong to no class).
 const filesOf = (sessionId) => dbBySession("files", sessionId);
+async function filesIn(target) {
+  if (target.sessionId != null) return filesOf(target.sessionId);
+  if (store === local) {
+    return (await dbAll("files")).filter((f) => f.sessionId == null && (target.folderId != null ? f.folderId === target.folderId : f.folderId == null));
+  }
+  let q = sb.from(TABLES.files).select("*").order("id");
+  q = target.folderId != null ? q.eq("folder_id", target.folderId) : q.is("session_id", null).is("folder_id", null);
+  const { data, error } = await q;
+  if (error) throw error;
+  return data.map((r) => fromRow("files", r));
+}
 
-async function addFile(sessionId, file) {
+async function addFile(target, file) {
+  if (typeof target === "number") target = { sessionId: target }; // a plain number means "this class"
   if (file.size > FILE_MAX) throw new Error(`"${file.name}" is bigger than 50 MB.`);
-  const row = { sessionId, name: file.name, mime: file.type || "application/octet-stream", size: file.size };
+  const row = { name: file.name, mime: file.type || "application/octet-stream", size: file.size };
+  if (target.sessionId != null) row.sessionId = target.sessionId;
+  else if (target.folderId != null) row.folderId = target.folderId;
+  const place = target.sessionId != null ? `c${target.sessionId}` : target.folderId != null ? `f${target.folderId}` : "general";
   if (store === local) return dbAdd("files", { ...row, blob: file, ts: Date.now() });
   const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
-  const path = `${activeUserId}/${sessionId}/${crypto.randomUUID()}-${safe}`;
+  const path = `${activeUserId}/${place}/${crypto.randomUUID()}-${safe}`;
   const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: row.mime, upsert: false });
   if (up.error) throw up.error;
   try { return await dbAdd("files", { ...row, path }); }
@@ -930,7 +947,16 @@ async function removeStoredFiles(sessionId) {
     if (paths.length) await sb.storage.from(BUCKET).remove(paths);
   } catch { /* the files table may not exist yet; nothing to clean up then */ }
 }
-
+// Deleting a folder deletes the files attached to the folder itself (not the classes in it).
+async function removeFolderFiles(folderId) {
+  try {
+    const list = await filesIn({ folderId });
+    if (store === cloud) {
+      const paths = list.map((f) => f.path).filter(Boolean);
+      if (paths.length) await sb.storage.from(BUCKET).remove(paths);
+    } else for (const f of list) await dbDel("files", f.id);
+  } catch { /* files not set up: nothing to remove */ }
+}
 const toBase64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
@@ -954,7 +980,9 @@ async function askAbout(ids, question) {
   if (ids.length === 1) {
     let total = 0;
     try {
-      for (const f of await filesOf(ids[0])) {
+      const folderId = sessions.find((x) => x.id === ids[0])?.folderId;
+      const pool = [...await filesOf(ids[0]), ...(folderId != null ? await filesIn({ folderId }) : [])];
+      for (const f of pool) {
         if (!/^(image\/|application\/pdf$)/.test(f.mime) || used.length >= AI_FILE_COUNT || total + f.size > AI_FILE_MAX_TOTAL) continue;
         used.push(f); total += f.size;
       }
@@ -1021,7 +1049,7 @@ window.cnApi = {
   get where() { return store === cloud ? "your online account" : "this device"; },
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
-  files: filesOf, addFile, fileUrl, removeFile, FILE_MAX,
+  files: filesOf, filesIn, addFile, fileUrl, removeFile, FILE_MAX,
   catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,
   async createFolder(name) {
@@ -1045,6 +1073,7 @@ window.cnApi = {
     if (store === local) { // the browser database has no "on delete" rule, so un-file the classes ourselves
       for (const s of sessions.filter((x) => x.folderId === id)) await dbPut("sessions", { ...s, folderId: null });
     }
+    await removeFolderFiles(id);
     await dbDel("folders", id);
     await refresh();
   },

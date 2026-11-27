@@ -202,6 +202,13 @@ css.textContent = `
   .lm-crow { display: flex; align-items: center; gap: 8px; }
   .lm-crow select { width: auto; max-width: 62%; padding: 6px 30px 6px 12px; font-size: .84rem; border-radius: 999px; background-color: var(--panel); background-position: right 10px center; }
   .lm-crow .lm-sp { flex: 1; }
+  .lm-attach { width: 36px; min-height: 36px; height: 36px; padding: 0; border-radius: 50%; flex: none; background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+  .lm-attach .lm-ic { width: 18px; height: 18px; }
+  .lm-pending { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; }
+  .lm-pending:empty { display: none; }
+  .lm-pchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 6px 4px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: .84rem; font-weight: 600; }
+  .lm-pchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .lm-pchip button { min-height: 24px; width: 24px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1rem; line-height: 1; }
   .lm-send { width: 40px; min-height: 40px; height: 40px; padding: 0; border-radius: 50%; flex: none; }
   .lm-send .lm-ic { width: 20px; height: 20px; }
   .lm-hint { text-align: center; font-size: .74rem; color: var(--muted); margin: 6px 0 0; }
@@ -330,7 +337,7 @@ const askFolder = (session) => dialog((dlg, finish) => {
 
 // ---------- state ----------
 const S = {
-  page: "live", sel: null, q: "", view: "list", scope: "class", expanded: false, busy: new Set(),
+  recent: {}, page: "live", sel: null, selFolder: null, q: "", view: "list", scope: "class", expanded: false, busy: new Set(),
   open: new Set(store.get("lm_open_folders", [])),
 };
 const chatKey = (id) => `cn_chat_${A().userKey}_${id}`;
@@ -406,6 +413,7 @@ function renderListBody() {
   const matches = (s) => !q || s.title.toLowerCase().includes(q);
   const sessions = [...api.sessions].sort(byNewest);
   body.replaceChildren();
+  if (!q) body.append(filesRow("General files", S.selFolder === "general", () => openFolderFiles("general"), false));
   if (!sessions.length) {
     body.append(h("div", { class: "lm-empty" }, "No classes yet. Open ", h("b", {}, "Live translation"), " and press Start class session. Your class will show up here."));
     return;
@@ -420,13 +428,15 @@ function renderListBody() {
     const open = q ? true : S.open.has(f.id);
     const more = h("button", { type: "button", class: "lm-more", "aria-label": `Options for folder ${f.name}`,
       onclick: (e) => { e.stopPropagation(); openMenu(more, [
+        { label: "Add files to folder…", run: () => { openFolderFiles(f.id); pickFor = { folderId: f.id }; picker.click(); } },
         { label: "Rename folder", run: () => renameFolder(f) },
         { label: "Delete folder", danger: true, run: () => removeFolder(f) },
       ]); } }, icon("more"));
     const head = h("div", { class: "lm-ghead", role: "button", tabindex: "0", "aria-expanded": String(open),
       onclick: () => toggleFolder(f.id), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(f.id); } } },
       icon("chev", "chev"), icon("folder", "fold"), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), more);
-    const group = h("div", { class: `lm-group${open ? " open" : ""}`, "data-folder": String(f.id) }, head, open && list.map(classRow));
+    const group = h("div", { class: `lm-group${open ? " open" : ""}`, "data-folder": String(f.id) }, head,
+      open && !q && filesRow("Folder files", S.selFolder === f.id && S.sel == null, () => openFolderFiles(f.id), true), open && list.map(classRow));
     wireDrop(group, f.id);
     body.append(group);
     shown++;
@@ -440,6 +450,17 @@ function renderListBody() {
     shown += loose.length;
   }
   if (q && !shown) body.append(h("div", { class: "lm-empty" }, `Nothing matches "${S.q}".`));
+}
+
+// A small row that opens the files page of a folder (or of "General files").
+function filesRow(label, selected, onclick, inFolder) {
+  const ic = icon("clip");
+  ic.style.cssText = "width:16px;height:16px;color:var(--accent);flex:none;margin-right:4px";
+  const row = h("div", { class: "lm-class", role: "button", tabindex: "0", "aria-current": String(selected), onclick,
+    onkeydown: (e) => { if (e.key === "Enter") onclick(); } },
+    ic, h("div", { class: "lm-ctext" }, h("div", { class: "lm-ctitle" }, label)));
+  if (!inFolder) row.style.marginLeft = "0";
+  return row;
 }
 
 function classRow(s) {
@@ -502,7 +523,7 @@ async function renameFolder(f) {
 async function removeFolder(f) {
   const n = A().sessions.filter((s) => s.folderId === f.id).length;
   const yes = await askConfirm({ title: `Delete folder "${f.name}"?`, ok: "Delete folder",
-    text: n ? `The ${n} class${n === 1 ? "" : "es"} inside will NOT be deleted. They just move out of the folder.` : "The folder is empty." });
+    text: (n ? `The ${n} class${n === 1 ? "" : "es"} inside will NOT be deleted. They just move out of the folder.` : "The folder has no classes.") + " Files attached to the folder itself will be deleted." });
   if (yes) A().deleteFolder(f.id).catch(fail);
 }
 async function moveClass(s) {
@@ -552,7 +573,7 @@ function continueRecording(id) {
 
 // ---------- right: one class ----------
 function openClass(id) {
-  S.sel = id; S.view = "chat"; S.expanded = false; S.scope = "class";
+  S.sel = id; S.selFolder = null; S.view = "chat"; S.expanded = false; S.scope = "class";
   store.set("lm_last_class", id);
   renderAll();
   const sc = $("#lmScroll"); if (sc) sc.scrollTop = sc.scrollHeight;
@@ -577,6 +598,7 @@ function buildHead(s) {
 }
 
 function renderChat() {
+  if (S.selFolder != null && S.sel == null) { renderFolderPane(); return; }
   const col = $("#lmChat");
   const api = A();
   const s = S.sel != null ? sessionById(S.sel) : null;
@@ -605,15 +627,19 @@ function renderChat() {
   const sendBtn = h("button", { type: "submit", class: "lm-send", "aria-label": "Send" }, icon("send"));
   const scope = h("select", { "aria-label": "What to search", id: "lmScope", onchange: (e) => { S.scope = e.target.value; } });
   fillScope(scope, s);
+  const attach = h("button", { type: "button", class: "lm-attach", "aria-label": "Attach files to this class", title: "Attach photos, PDFs, slides or videos",
+    onclick: () => { pickFor = { sessionId: s.id }; picker.click(); } }, icon("plus"));
   const form = h("form", { class: "lm-cbox", onsubmit: (e) => { e.preventDefault(); const t = ta.value.trim(); if (t) { ta.value = ""; grow(); send(t); } } },
-    ta, h("div", { class: "lm-crow" }, scope, h("span", { class: "lm-sp" }), sendBtn));
+    h("div", { class: "lm-pending", id: "lmPending" }), ta,
+    h("div", { class: "lm-crow" }, attach, scope, h("span", { class: "lm-sp" }), sendBtn));
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 144)}px`; };
   ta.addEventListener("input", grow);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
   col.append(h("div", { class: "lm-composer" }, form, h("p", { class: "lm-hint" }, "Answers use your class notes first, then general knowledge. They are labelled so you can tell which is which.")));
 
   renderSummary(s);
-  renderFiles(s);
+  renderFiles({ sessionId: s.id });
+  renderPending();
   renderMsgs();
 }
 
@@ -689,19 +715,25 @@ const fmtSize = (n) => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` :
 const picker = h("input", { type: "file", multiple: true, hidden: true,
   accept: "image/*,video/*,application/pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.txt,.md,.csv" });
 document.body.append(picker);
+// A "target" says where files go: {sessionId} a class, {folderId} a folder, {} general files (no class).
 let pickFor = null;
-picker.addEventListener("change", () => { const list = [...picker.files]; picker.value = ""; if (pickFor != null) uploadFiles(pickFor, list); });
+picker.addEventListener("change", () => { const list = [...picker.files]; picker.value = ""; if (pickFor) uploadFiles(pickFor, list); });
+const targetKey = (t) => t.sessionId != null ? `c${t.sessionId}` : t.folderId != null ? `f${t.folderId}` : "general";
+const currentTarget = () => S.sel != null ? { sessionId: S.sel } : S.selFolder === "general" ? {} : S.selFolder != null ? { folderId: S.selFolder } : null;
+const loadFiles = (t) => t.sessionId != null ? A().files(t.sessionId) : A().filesIn(t);
 
-async function uploadFiles(id, list) {
+async function uploadFiles(target, list) {
+  const key = targetKey(target);
   const box = $("#lmFiles");
   const hint = box?.querySelector(".lm-fhint");
   let done = 0;
   for (const [i, file] of list.entries()) {
     if (hint) hint.textContent = `Uploading ${i + 1} of ${list.length}: ${file.name}…`;
-    try { await A().addFile(id, file); done++; } catch (err) { fail(err); }
+    else toast(`Uploading ${i + 1} of ${list.length}: ${file.name}…`, 20000);
+    try { (S.recent[key] ??= []).push(await A().addFile(target, file)); done++; } catch (err) { fail(err); }
   }
   if (done) toast(`Added ${done} file${done === 1 ? "" : "s"}.`);
-  if (S.sel === id) renderFiles(sessionById(id));
+  if (key === targetKey(currentTarget() ?? { sessionId: -1 })) { renderFiles(target); renderPending(); }
 }
 
 // open in a new tab. The tab is opened first (inside the click) and pointed at the link afterwards,
@@ -717,20 +749,28 @@ async function openFile(f, download = false) {
 }
 
 let filesToken = 0;
-async function renderFiles(s) {
+async function renderFiles(target) {
   const box = $("#lmFiles");
-  if (!box || !s) return;
+  if (!box || !target) return;
+  const key = targetKey(target);
   const token = ++filesToken;
-  const add = h("button", { type: "button", class: "secondary small", onclick: () => { pickFor = s.id; picker.click(); } }, icon("plus"), "Add files");
+  const add = h("button", { type: "button", class: "secondary small", onclick: () => { pickFor = target; picker.click(); } }, icon("plus"), "Add files");
   add.querySelector(".lm-ic").style.cssText = "width:14px;height:14px";
   box.replaceChildren(h("div", { class: "lm-fhead" }, icon("clip"), h("b", {}, "Files"), add), h("p", { class: "lm-fhint" }, "Loading…"));
   box.querySelector(".lm-fhead .lm-ic").style.cssText = "width:16px;height:16px;color:var(--accent)";
   let list = [];
-  try { list = await A().files(s.id); }
+  try { list = await loadFiles(target); }
   catch { if (token === filesToken) box.querySelector(".lm-fhint").textContent = "Files need a one-time setup in your online database (see the setup SQL)."; return; }
-  if (token !== filesToken || S.sel !== s.id) return;
+  if (token !== filesToken || key !== targetKey(currentTarget() ?? { sessionId: -1 })) return;
   const hint = box.querySelector(".lm-fhint");
-  if (!list.length) { hint.textContent = "Add photos, PDFs, slides or videos for this class. Drop them here or press Add files. PDFs and photos are also read when you ask a question."; return; }
+  if (!list.length) {
+    hint.textContent = target.sessionId != null
+      ? "Add photos, PDFs, slides or videos for this class. Drop them here or press Add files. PDFs and photos are also read when you ask a question."
+      : target.folderId != null
+        ? "Files here are shared by every class in this folder, and PDFs and photos are read when you ask about any of those classes."
+        : "General files that do not belong to any class or folder. Drop them here or press Add files.";
+    return;
+  }
   hint.remove();
   box.append(h("div", { class: "lm-flist" }, list.map((f) => {
     const thumb = h("div", { class: "lm-thumb" }, fileKind(f));
@@ -739,18 +779,34 @@ async function renderFiles(s) {
       onclick: (e) => { e.stopPropagation(); openMenu(more, [
         { label: "Open", run: () => openFile(f) },
         { label: "Download", run: () => openFile(f, true) },
-        { label: "Remove from class", danger: true, run: () => removeFileUi(s, f) },
+        { label: "Remove", danger: true, run: () => removeFileUi(target, f) },
       ]); } }, icon("more"));
     return h("div", { class: "lm-file", role: "button", tabindex: "0", onclick: () => openFile(f), onkeydown: (e) => { if (e.key === "Enter") openFile(f); } },
       thumb, h("div", { class: "lm-ftext" }, h("div", { class: "lm-fname" }, f.name), h("div", { class: "lm-fmeta" }, fmtSize(f.size))), more);
   })));
 }
 
-async function removeFileUi(s, f) {
+// Files just attached from the message box show as small chips until the next question is sent.
+async function renderPending() {
+  const row = $("#lmPending");
+  if (!row || S.sel == null) return;
+  const id = S.sel, ids = S.recent[`c${id}`] ?? [];
+  if (!ids.length) { row.replaceChildren(); return; }
+  let list = [];
+  try { list = (await A().files(id)).filter((f) => ids.includes(f.id)); } catch { return; }
+  if (S.sel !== id) return;
+  row.replaceChildren(...list.map((f) => h("div", { class: "lm-pchip" }, h("span", {}, f.name),
+    h("button", { type: "button", "aria-label": `Remove ${f.name}`, onclick: async () => {
+      try { await A().removeFile(f); } catch (err) { fail(err); }
+      S.recent[`c${id}`] = (S.recent[`c${id}`] ?? []).filter((x) => x !== f.id); renderPending(); renderFiles({ sessionId: id });
+    } }, "×"))));
+}
+
+async function removeFileUi(target, f) {
   const yes = await askConfirm({ title: `Remove "${f.name}"?`, ok: "Remove", text: "The file is deleted from this class. This cannot be undone." });
   if (!yes) return;
   try { await A().removeFile(f); } catch (err) { fail(err); }
-  renderFiles(s);
+  renderFiles(target);
 }
 
 // Drag files from the desktop onto the Files card.
@@ -760,7 +816,7 @@ document.addEventListener("drop", (e) => {
   const box = e.target.closest?.("#lmFiles");
   if (!box) return;
   e.preventDefault(); box.classList.remove("drop");
-  if (S.sel != null && e.dataTransfer.files.length) uploadFiles(S.sel, [...e.dataTransfer.files]);
+  const t = currentTarget(); if (t && e.dataTransfer.files.length) uploadFiles(t, [...e.dataTransfer.files]);
 });
 
 // Quick actions. "prompt" is what Gemini is asked; "label" is what shows in the chat.
@@ -781,6 +837,7 @@ async function send(text, quick = null) {
     .map((m) => `${m.role === "user" ? "Student" : "Assistant"}: ${m.text.slice(0, 700)}`).join("\n");
   msgs.push({ role: "user", text });
   saveChat(id, msgs);
+  S.recent[`c${id}`] = []; renderPending();
   S.busy.add(id);
   renderMsgs();
   let reply;
@@ -804,12 +861,50 @@ async function send(text, quick = null) {
   if (S.sel === id) renderMsgs();
 }
 
+
+// ---------- a folder's (or "General") files page ----------
+// A folder's files are shared by all classes in it; "General files" belong to no class at all.
+function openFolderFiles(folderId) {
+  S.sel = null; S.selFolder = folderId; S.view = "chat";
+  renderAll();
+}
+function renderFolderPane() {
+  const col = $("#lmChat");
+  const api = A();
+  const general = S.selFolder === "general";
+  const folder = general ? null : api.folders.find((f) => f.id === S.selFolder);
+  if (!general && !folder) { S.selFolder = null; renderAll(); return; }
+  col.replaceChildren();
+  page.dataset.view = S.view;
+  const classes = general ? [] : api.sessions.filter((x) => x.folderId === folder.id).sort(byNewest);
+  const target = general ? {} : { folderId: folder.id };
+  col.append(h("div", { class: "lm-head", id: "lmHead" },
+    h("button", { type: "button", class: "lm-back", "aria-label": "Back to classes", onclick: () => { S.view = "list"; page.dataset.view = "list"; } }, icon("back")),
+    h("div", { class: "lm-htext" }, h("h2", {}, general ? "General files" : folder.name),
+      h("small", {}, general ? "Not tied to any class or folder" : `Folder files · shared by ${classes.length} class${classes.length === 1 ? "" : "es"}`))));
+  const files = h("div", { class: "lm-files", id: "lmFiles" });
+  const inner = h("div", { class: "lm-inner" }, files);
+  if (!general) {
+    inner.append(h("div", { class: "lm-files" },
+      h("div", { class: "lm-fhead" }, icon("folder"), h("b", {}, "Classes in this folder")),
+      classes.length
+        ? h("div", { class: "lm-flist" }, classes.map((c) => h("div", { class: "lm-file", role: "button", tabindex: "0", onclick: () => openClass(c.id),
+            onkeydown: (e) => { if (e.key === "Enter") openClass(c.id); } },
+            h("div", { class: "lm-ftext" }, h("div", { class: "lm-fname" }, c.title),
+              h("div", { class: "lm-fmeta" }, new Date(c.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }))))))
+        : h("p", { class: "lm-fhint" }, "No classes yet. Move a class here with its ⋯ menu, or drag it onto the folder.")));
+  }
+  col.append(h("div", { class: "lm-scroll", id: "lmScroll" }, inner));
+  $(".lm-fhead .lm-ic", inner)?.style.setProperty("width", "16px");
+  renderFiles(target);
+}
+
 // ---------- put it together ----------
 function renderAll() {
   const api = A();
   if (!api) return;
   if (S.sel != null && !sessionById(S.sel)) { S.sel = null; S.view = "list"; }
-  if (S.sel == null && api.sessions.length && matchMedia("(min-width: 900px)").matches) {
+  if (S.sel == null && S.selFolder == null && api.sessions.length && matchMedia("(min-width: 900px)").matches) {
     const last = store.get("lm_last_class");
     S.sel = api.recordingId ?? (sessionById(last) ? last : [...api.sessions].sort(byNewest)[0].id);
   }
@@ -827,6 +922,7 @@ document.addEventListener("cn-change", () => {
     if (S.page !== "notes") return;
     renderList();
     const s = S.sel != null ? sessionById(S.sel) : null;
+    if (S.selFolder != null && S.sel == null) { renderFolderPane(); return; }
     if (!s || !$("#lmHead")) { renderAll(); return; }
     // Keep the chat box and what you are typing as they are; only refresh the header, summary and scope list.
     $("#lmHead").replaceWith(buildHead(s));
