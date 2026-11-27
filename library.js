@@ -118,6 +118,7 @@ css.textContent = `
   .lm-ghead .lm-gname { flex: 1; min-width: 0; font-weight: 650; font-size: .93rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lm-ghead .lm-count { font-size: .78rem; color: var(--muted); }
   .lm-label { padding: 10px 10px 4px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .lm-startfolder { color: var(--accent) !important; }
   .lm-more { min-height: 32px; width: 32px; padding: 0; border-radius: 10px; background: transparent; color: var(--muted); flex: none; }
   .lm-more .lm-ic { width: 18px; height: 18px; }
   @media (hover: hover) { .lm-more:hover:not(:disabled) { background: var(--soft); filter: none; } .lm-ghead:hover, .lm-item:hover { background: var(--soft); } }
@@ -436,9 +437,11 @@ function renderListBody() {
         { label: "Rename folder", run: () => renameFolder(f) },
         { label: "Delete folder", danger: true, run: () => removeFolder(f) },
       ]); } }, icon("more"));
+    const startBtn = h("button", { type: "button", class: "lm-more lm-startfolder", "aria-label": `Start a class in ${f.name}`, title: "Start a class in this folder",
+      onclick: (e) => { e.stopPropagation(); startClassIn(f.id); } }, icon("live"));
     const head = h("div", { class: "lm-ghead", role: "button", tabindex: "0", "aria-expanded": String(open),
       onclick: () => toggleFolder(f.id), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(f.id); } } },
-      icon("chev", "chev"), icon("folder", "fold"), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), more);
+      icon("chev", "chev"), icon("folder", "fold"), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), startBtn, more);
     const group = h("div", { class: `lm-group${open ? " open" : ""}`, "data-folder": String(f.id) }, head,
       open && !q && filesRow("Folder files", S.selFolder === f.id && S.sel == null, () => openFolderFiles(f.id), true), open && list.map(classRow));
     wireDrop(group, f.id);
