@@ -567,11 +567,22 @@ async function removeClass(s) {
 function startClassIn(folderId) {
   const problem = A().startInFolder(folderId);
   if (problem) { toast(problem, 6000); return; }
-  const notesChip = $("#featNotes");
-  if (!$("#sessionBtn").classList.contains("live") && notesChip && notesChip.getAttribute("aria-pressed") !== "true") notesChip.click();
   const folder = A().folders.find((f) => f.id === folderId);
+  const notesChip = $("#featNotes");
   setPage("live", { remember: false });
-  toast(folder ? `Ready: the new class will be saved in "${folder.name}". Press Start class session.` : "Ready for a new class. Press Start class session.", 7000);
+  if (!notesChip || notesChip.disabled) {
+    // Notes cannot run (not signed in, or class setup not available): say so instead of failing silently.
+    toast("Class notes are not available yet. Sign in (or wait a moment) and try again.", 8000);
+    return;
+  }
+  if (notesChip.getAttribute("aria-pressed") !== "true") notesChip.click();
+  const go = $("#sessionBtn");
+  if (go && !go.disabled && !go.classList.contains("live")) {
+    go.click(); // start right away, so one tap = class running inside the folder
+    toast(folder ? `Class started in "${folder.name}".` : "Class started.", 5000);
+  } else {
+    toast(folder ? `Ready: saved in "${folder.name}". Press Start class session.` : "Ready. Press Start class session.", 7000);
+  }
 }
 
 // Continue recording = go to the Live page with this class chosen in "Start as". The session button there
