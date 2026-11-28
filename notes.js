@@ -295,6 +295,13 @@ panel.innerHTML = `
     <p class="note" id="cnIntro" style="margin-top:0">Optional: name the class, or choose a type. Notes record when <b>Class notes</b> is switched on above and the session is started. For a Google Meet or Zoom call, choose type <b>Meeting</b>. To add to an old class, use <b>Continue recording</b> on the Class notes page.</p>
     <label>Start as <select id="cnPick"></select></label>
     <p id="cnFolderNote" class="note" hidden></p>
+    <div style="margin-top:10px">
+      <label>Where is the class? <select id="cnWhere">
+        <option value="mic">In person (microphone)</option>
+        <option value="meeting">Online on Zoom / Meet (share the tab's sound)</option>
+      </select></label>
+      <p class="note" id="cnWhereNote" style="margin:4px 0 0" hidden>When you start, the browser asks which tab to share. Pick the Zoom/Meet tab and tick "Also share tab audio". Works on a computer in Chrome, Edge or Brave, not on phones.</p>
+    </div>
     <div id="cnKindRow" style="margin-top:10px">
       <label>Type <select id="cnKind">
         <option value="class">Class (lecture notes)</option>
@@ -488,6 +495,24 @@ function setNextFolder(id) {
   undo.onclick = () => setNextFolder(null);
   box.replaceChildren(document.createTextNode(`The new class will be saved in the folder "${folder.name}". `), undo);
   box.hidden = false;
+}
+
+// "Where is the class?" drives the Live page's Audio source (the one place app.js reads), and follows it back,
+// so an online class translates and takes notes from the Zoom/Meet tab exactly like a meeting does.
+{
+  const where = $("cnWhere"), src = document.getElementById("audioSource");
+  const canTab = () => !!src && !src.querySelector('option[value="meeting"]')?.disabled;
+  const show = () => {
+    if (!src) { where.parentElement.parentElement.hidden = true; return; }
+    where.value = src.value === "meeting" ? "meeting" : "mic";
+    where.querySelector('option[value="meeting"]').disabled = !canTab();
+    $("cnWhereNote").hidden = where.value !== "meeting";
+    where.disabled = $("cnPick").disabled; // locked while recording
+  };
+  where.onchange = () => { if (src) { src.value = where.value; src.dispatchEvent(new Event("change", { bubbles: true })); } show(); };
+  if (src) src.addEventListener("change", show);
+  new MutationObserver(show).observe($("cnPick"), { attributes: true, attributeFilter: ["disabled"] });
+  show();
 }
 
 // Same-name check. If you type a title that matches a class you already have, we do NOT silently make a
