@@ -161,6 +161,7 @@ css.textContent = `
   .lm-bar { display: block; height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; }
   .lm-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
   .lm-bar.warn i { background: #d93025; }
+  .lm-lang { min-height: 36px; max-width: 190px; border-radius: 999px; padding: 0 10px; font-size: .85rem; }
   .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
   .lm-livebtn .lm-ic { width: 17px; height: 17px; }
   .lm-vis { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -745,6 +746,10 @@ function renderChat() {
 
   const ta = h("textarea", { rows: "1", placeholder: "Ask about this class, or anything related…", "aria-label": "Ask a question", id: "lmAsk" });
   const sendBtn = h("button", { type: "submit", class: "lm-send", "aria-label": "Send" }, icon("send"));
+  const langSel = h("select", { class: "lm-lang", id: "lmLang", "aria-label": "Reply language", title: "The language Gemini answers in (also used by Explain visually and Talk it through)",
+    onchange: (e) => A().setReplyLang(e.target.value) },
+    ...A().langs.map((l) => h("option", { value: l.id }, `Reply: ${l.label}`)));
+  langSel.value = A().replyLang;
   const liveBtn = h("button", { type: "button", class: "lm-livebtn", "aria-label": "Talk it through (voice conversation)", title: "Talk it through: a spoken Q&A about what is selected in Searching",
     onclick: () => talkItThrough(s) }, icon("live"), h("span", {}, "Talk"));
   const scope = h("select", { "aria-label": "What to search", id: "lmScope", onchange: (e) => { S.scope = e.target.value; } });
@@ -753,7 +758,7 @@ function renderChat() {
     onclick: () => { pickFor = { sessionId: s.id }; picker.click(); } }, icon("plus"));
   const form = h("form", { class: "lm-cbox", onsubmit: (e) => { e.preventDefault(); const t = ta.value.trim(); if (t) { ta.value = ""; grow(); send(t); } } },
     h("div", { class: "lm-pending", id: "lmPending" }), ta,
-    h("div", { class: "lm-crow" }, attach, scope, h("span", { class: "lm-sp" }), liveBtn, sendBtn));
+    h("div", { class: "lm-crow" }, attach, scope, langSel, h("span", { class: "lm-sp" }), liveBtn, sendBtn));
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 144)}px`; };
   ta.addEventListener("input", grow);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
@@ -1035,7 +1040,6 @@ async function send(text, quick = null) {
 // is read aloud with the browser's speech synthesis, and answers can be spoken (SpeechRecognition) or typed.
 // Both are browser features, so no extra server or key is needed; where they are missing the chat still works.
 const TALK_TOTAL = 6;
-const TALK_LANGS = [["en-IN", "English"], ["hi-IN", "Hindi"], ["te-IN", "Telugu"], ["ta-IN", "Tamil"]];
 const scopeIds = (s) => {
   const api = A();
   return S.scope === "all" ? api.sessions.map((x) => x.id)
@@ -1053,15 +1057,24 @@ async function talkItThrough(s) {
     const log = h("div", { class: "lm-tlog", "aria-live": "polite" });
     const status = h("p", { class: "lm-tstat" });
     const input = h("input", { type: "text", placeholder: "Type your answer, or press the mic and speak…", "aria-label": "Your answer" });
-    const lang = h("select", { "aria-label": "Speaking language", onchange: () => store.set("lm_talk_lang", lang.value) },
-      ...TALK_LANGS.map(([v, n]) => h("option", { value: v }, n)));
-    lang.value = store.get("lm_talk_lang", "en-IN");
+    // One language setting for everything: what Gemini writes, what is read aloud, and what the mic listens for.
+    const langs = api.langs, speechOf = () => (langs.find((l) => l.id === api.replyLang) ?? langs[0]).speech;
+    const lang = h("select", { "aria-label": "Conversation language", onchange: () => {
+      api.setReplyLang(lang.value); const main = $("#lmLang"); if (main) main.value = lang.value; checkVoice();
+    } }, ...langs.map((l) => h("option", { value: l.id }, l.label)));
+    lang.value = api.replyLang;
+    const checkVoice = () => { // some computers have no voice for a language: say so instead of staying silent
+      const code = speechOf().slice(0, 2);
+      const has = !("speechSynthesis" in window) || speechSynthesis.getVoices().length === 0 || speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(code));
+      voiceNote.hidden = has || !speakOn;
+    };
+    const voiceNote = h("p", { class: "lm-tnote", hidden: true }, "Your computer has no voice for this language, so questions will only be shown as text. You can still type or speak your answers.");
     const speakBox = h("input", { type: "checkbox", checked: speakOn, onchange: () => { speakOn = speakBox.checked; store.set("lm_talk_speak", speakOn); if (!speakOn) speechSynthesis?.cancel(); } });
     const say = (text) => {
       if (!speakOn || !("speechSynthesis" in window)) return;
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text.replace(/[*_#`]/g, ""));
-      u.lang = lang.value; speechSynthesis.speak(u);
+      u.lang = speechOf(); speechSynthesis.speak(u);
     };
     const add = (who, text, md) => {
       const b = h("div", { class: `lm-tmsg ${who}` }, md ? h("div", { html: api.renderMarkdown(text) }) : text);
@@ -1103,7 +1116,7 @@ async function talkItThrough(s) {
       onclick: () => {
         if (listening) { stopListening(); return; }
         speechSynthesis?.cancel();
-        const r = new Rec(); r.lang = lang.value; r.interimResults = true; r.continuous = false;
+        const r = new Rec(); r.lang = speechOf(); r.interimResults = true; r.continuous = false;
         r.onresult = (e) => { input.value = [...e.results].map((x) => x[0].transcript).join(" "); };
         r.onerror = (e) => { status.textContent = e.error === "not-allowed" ? "Microphone permission is blocked for this site." : "Speaking did not work in this browser. Type your answer instead."; stopListening(); };
         r.onend = () => { const t = input.value; stopListening(); if (t.trim()) answer(t); };
@@ -1118,13 +1131,15 @@ async function talkItThrough(s) {
     } }, "End and score");
     dlg.append(
       h("h3", {}, `Talk it through: ${spaceName}`),
-      h("p", { class: "lm-tnote" }, `Gemini asks you ${TALK_TOTAL} questions about ${ids.length > 1 ? "this material" : "this class"}, one at a time, and gives you a score at the end.`),
-      log, status,
+      h("p", { class: "lm-tnote" }, `Gemini asks you ${TALK_TOTAL} questions about ${ids.length > 1 ? "this material" : "this class"} (its notes and attached photos or PDFs), one at a time, and gives you a score at the end. Choose a language below, for example Telugu + English.`),
+      voiceNote, log, status,
       h("form", { class: "lm-tform", onsubmit: (e) => { e.preventDefault(); answer(input.value); } }, mic, input, sendBtn),
       h("div", { class: "lm-trow" },
-        h("label", {}, speakBox, " Read questions aloud"), h("label", {}, "Speak in ", lang),
+        h("label", {}, speakBox, " Read questions aloud"), h("label", {}, "Language ", lang),
         h("span", { class: "lm-sp" }), endBtn, h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Close")));
     dlg.addEventListener("close", () => { stopListening(); speechSynthesis?.cancel(); });
+    if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = checkVoice;
+    checkVoice();
     tutorTurn();
   });
   if (S.sel === s.id) renderMsgs(); // show the saved result in the chat

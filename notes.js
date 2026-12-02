@@ -1335,20 +1335,56 @@ async function fileToNotes(sessionId, f) {
   await refresh();
 }
 
+// ---------- reply language ----------
+// The student picks how Gemini answers: English, a language, or a mix such as Telugu + English (how many students
+// really talk). It is added to every prompt as a short rule. Technical terms stay in English so they match the notes.
+// "speech" is the language code the browser uses to read answers aloud and to hear spoken answers.
+const LANGS = [
+  { id: "en", label: "English", speech: "en-IN", rule: "" },
+  { id: "te", label: "Telugu (తెలుగు)", speech: "te-IN", rule: "Telugu" },
+  { id: "te-en", label: "Telugu + English", speech: "te-IN", rule: "a natural mix of Telugu and English, the way Telugu-speaking students talk: Telugu sentences with English technical words" },
+  { id: "hi", label: "Hindi (हिन्दी)", speech: "hi-IN", rule: "Hindi" },
+  { id: "hi-en", label: "Hindi + English", speech: "hi-IN", rule: "a natural mix of Hindi and English (Hinglish), the way students talk: Hindi sentences with English technical words" },
+  { id: "ta", label: "Tamil (தமிழ்)", speech: "ta-IN", rule: "Tamil" },
+  { id: "ta-en", label: "Tamil + English", speech: "ta-IN", rule: "a natural mix of Tamil and English, the way Tamil-speaking students talk: Tamil sentences with English technical words" },
+];
+let replyLangId = "en";
+try { replyLangId = LANGS.some((l) => l.id === localStorage.getItem("cn_reply_lang")) ? localStorage.getItem("cn_reply_lang") : "en"; } catch { /* storage blocked */ }
+const replyLang = () => LANGS.find((l) => l.id === replyLangId) ?? LANGS[0];
+function setReplyLang(id) {
+  if (!LANGS.some((l) => l.id === id)) return;
+  replyLangId = id;
+  try { localStorage.setItem("cn_reply_lang", id); } catch { /* storage blocked */ }
+}
+// The rule added to a prompt ("" for English). Keeps the From class / Beyond the class labels in English so the page can style them.
+const langRule = () => {
+  const l = replyLang();
+  return l.rule ? `\n\nLANGUAGE: write your whole reply in ${l.rule}. Keep technical terms, formulas, code and names in English (add a short meaning in the chosen language the first time). Keep the bold labels "From class" and "Beyond the class" exactly in English. The student may write or speak to you in ${l.rule.startsWith("a natural mix") ? "that mix" : l.rule} or in English: understand both.` : "";
+};
+
+// Photos and PDFs of these classes (and of their folders) that Gemini can read together with the question.
+async function collectAiFiles(ids) {
+  const used = [], seen = new Set();
+  let total = 0;
+  try {
+    const folderIds = new Set(ids.map((id) => sessions.find((x) => x.id === id)?.folderId).filter((x) => x != null));
+    const pool = [];
+    for (const id of ids) pool.push(...await filesOf(id));
+    for (const folderId of folderIds) pool.push(...await filesIn({ folderId }));
+    for (const f of pool) {
+      const key = `${f.local ? "d" : "c"}${f.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!/^(image\/|application\/pdf$)/.test(f.mime) || used.length >= AI_FILE_COUNT || total + f.size > AI_FILE_MAX_TOTAL) continue;
+      used.push(f); total += f.size;
+    }
+  } catch { return []; } // files are not set up online yet: use the notes alone
+  return used;
+}
+
 async function askAbout(ids, question) {
-  let prompt = askPrompt(await classContext(ids), question);
-  let used = [];
-  if (ids.length === 1) {
-    let total = 0;
-    try {
-      const folderId = sessions.find((x) => x.id === ids[0])?.folderId;
-      const pool = [...await filesOf(ids[0]), ...(folderId != null ? await filesIn({ folderId }) : [])];
-      for (const f of pool) {
-        if (!/^(image\/|application\/pdf$)/.test(f.mime) || used.length >= AI_FILE_COUNT || total + f.size > AI_FILE_MAX_TOTAL) continue;
-        used.push(f); total += f.size;
-      }
-    } catch { used = []; } // files are not set up online yet: answer from the notes alone
-  }
+  let prompt = askPrompt(await classContext(ids), question) + langRule();
+  const used = await collectAiFiles(ids);
   if (!used.length) return { text: await askGemini(prompt), files: [] };
   prompt += `\n\nThe student also attached these files to this class: ${used.map((f) => f.name).join(", ")}. They are included with this message. Treat them as class material: use them under "From class" and name the file you used.`;
   return { text: await askGeminiWithFiles(prompt, used), files: used.map((f) => f.name) };
@@ -1377,7 +1413,7 @@ function cleanSvg(raw) {
 }
 async function explainVisually(ids, topic) {
   const ctx = await classContext(ids);
-  const out = await askGemini(`${VISUAL_RULES}\n\n=== CLASS MATERIAL ===\n${ctx || "(no notes saved yet)"}\n\n=== WHAT THE STUDENT ASKED ===\n${topic}`);
+  const out = await askGemini(`${VISUAL_RULES}\n\n=== CLASS MATERIAL ===\n${ctx || "(no notes saved yet)"}\n\n=== WHAT THE STUDENT ASKED ===\n${topic}${langRule()}${replyLang().rule ? " Keep the labels inside the diagram short and in English; write the explanation text before ===SVG=== in the chosen language." : ""}`);
   const cut = out.indexOf("===SVG===");
   const text = (cut < 0 ? out : out.slice(0, cut)).trim();
   const svg = cut < 0 ? null : cleanSvg(out.slice(cut + 9));
@@ -1393,14 +1429,18 @@ Style: plain spoken sentences, no markdown, no lists, no emojis, under 60 words.
 After the student answers: say in one short sentence whether it was right, partly right or not right, and give the key fact if needed. Then ask the next question (or a quick follow-up if the answer was only partly right). If the student says they do not know, teach the answer briefly and move on.`;
 async function coachTurn(ids, turns, { n = 1, total = 6, finish = false } = {}) {
   const ctx = await classContext(Array.isArray(ids) ? ids : [ids]); // the "search space": one class, a folder, or all classes
-  if (!ctx.trim()) throw new Error("This class has no notes yet. Record some of it first, or press Update notes.");
+  const ids0 = Array.isArray(ids) ? ids : [ids];
+  if (!ctx.trim() && !(await collectAiFiles(ids0)).length) throw new Error("This class has no notes or files yet. Record some of it, attach a PDF or photo, or press Update notes.");
   const talk = turns.map((t) => `${t.role === "tutor" ? "Tutor" : "Student"}: ${t.text}`).join("\n");
   const task = finish
     ? `The conversation is over. Write the wrap-up in markdown with exactly these parts: a first line "**Score: X/10**" based only on the questions the student answered; "**What you got right**" with short bullets; "**Revise these**" with short bullets naming specific topics from the class; and one encouraging closing line. Be honest, not generous.`
     : turns.length
       ? `Write the tutor's next message. This is question ${n} of ${total}.`
       : `Greet the student in one short sentence, then ask question 1 of ${total}.`;
-  return askGemini(`${COACH_RULES}\n\n=== CLASS MATERIAL ===\n${ctx}\n\n=== CONVERSATION SO FAR ===\n${talk || "(not started)"}\n\n${task}`);
+  const files = await collectAiFiles(Array.isArray(ids) ? ids : [ids]); // attached photos and PDFs are class material too
+  const fileNote = files.length ? `\n\nThe student also attached these files; they are included with this message and count as class material: ${files.map((f) => f.name).join(", ")}.` : "";
+  const prompt = `${COACH_RULES}\n\n=== CLASS MATERIAL ===\n${ctx}${fileNote}\n\n=== CONVERSATION SO FAR ===\n${talk || "(not started)"}\n\n${task}${langRule()}`;
+  return files.length ? askGeminiWithFiles(prompt, files) : askGemini(prompt);
 }
 
 // =====================================================================================
@@ -1474,6 +1514,7 @@ window.cnApi = {
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
   coach: coachTurn,
+  langs: LANGS, get replyLang() { return replyLangId; }, setReplyLang,
   explain: explainVisually,
   files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX, ONLINE_MAX, storageUsage, get lastAddWasDevice() { return lastAddWasDevice; },
   catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
