@@ -121,6 +121,8 @@ css.textContent = `
   .lm-startfolder { color: var(--accent) !important; }
   .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
   .lm-livebtn .lm-ic { width: 17px; height: 17px; }
+  .lm-vis { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .lm-visual { width: 100%; max-width: 640px; height: auto; border-radius: 12px; border: 1px solid var(--line, rgba(128,128,128,.3)); background: #fff; }
   .lm-talk { width: min(560px, calc(100vw - 24px)); }
   .lm-tnote { margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
   .lm-tlog { height: min(46vh, 380px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
@@ -743,7 +745,24 @@ function msgNode(m) {
     if (t === "from class") { b.className = "lm-tag from"; b.textContent = "From class"; }
     else if (t === "beyond the class") { b.className = "lm-tag beyond"; b.textContent = "Beyond the class"; }
   }
+  if (m.svg) body.append(visualNode(m.svg));
   return h("div", { class: "lm-a" }, h("div", { class: "lm-av" }, icon("spark")), body);
+}
+
+// A drawn explanation: shown as an image (an <img> never runs scripts), with a button to save it as a PNG.
+function visualNode(svg) {
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  const img = h("img", { class: "lm-visual", src: url, alt: "Diagram explaining the answer", loading: "lazy" });
+  const save = h("button", { type: "button", class: "secondary small", onclick: () => {
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas"); c.width = 1800; c.height = Math.round(1800 * (im.height || 560) / (im.width || 900));
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "explanation.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+    };
+    im.src = url;
+  } }, "Save image");
+  return h("div", { class: "lm-vis" }, img, save);
 }
 
 function renderMsgs() {
@@ -892,6 +911,7 @@ const QUICK = [
   { label: "Key points", hint: "What to remember", prompt: "List the key points, definitions and any formulas or dates I should remember from this class." },
   { label: "Quiz me", hint: "Practice questions", prompt: "Quiz me on this class. Ask ONE question now and wait for my answer. After I answer, tell me if I was right, explain briefly, then ask the next question. In the 'Beyond the class' part just leave a short hint, not the answer." },
   { label: "What did I miss", hint: "The last 15 minutes", special: "catchup" },
+  { label: "Explain visually", hint: "A simple explanation with a diagram", special: "visual" },
   { label: "Talk it through", hint: "A spoken Q&A with a score at the end", special: "talk" },
 ];
 
@@ -910,7 +930,13 @@ async function send(text, quick = null) {
   renderMsgs();
   let reply;
   try {
-    if (quick?.special === "catchup") {
+    const wantsVisual = quick?.special === "visual" || (!quick && /^\s*(please\s+)?(explain|visuali[sz]e|draw|illustrate|show me)\b|\bexplain (it|this|that)\b|\bwith (a )?(diagram|picture|image)\b/i.test(text));
+    if (wantsVisual) {
+      const ids = scopeIds(s);
+      const topic = quick?.special === "visual" ? `Explain the most important idea of this class so I can understand it easily.` : (history ? `Earlier in this chat:\n${history}\n\n` : "") + text;
+      const res = await api.explain(ids, topic);
+      reply = { role: "assistant", text: res.text + (res.note ? `\n\n${res.note}` : ""), svg: res.svg || undefined };
+    } else if (quick?.special === "catchup") {
       reply = { role: "assistant", text: `**From class** (the last 15 minutes)\n${await api.catchUp(id, 15)}` };
     } else {
       const ids = S.scope === "all" ? api.sessions.map((x) => x.id)

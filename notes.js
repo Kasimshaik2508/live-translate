@@ -1065,6 +1065,36 @@ async function askAbout(ids, question) {
   return { text: await askGeminiWithFiles(prompt, used), files: used.map((f) => f.name) };
 }
 
+// ---------- "Explain visually": a plain-language explanation plus a drawn diagram ----------
+// The text model cannot return pictures, but it can WRITE one: an SVG (a picture described as text: boxes,
+// arrows, words). We ask for a short explanation and an SVG after a marker, then check the SVG is safe to show.
+// It is shown inside an <img>, which never runs scripts, and we also strip anything risky as a second guard.
+const VISUAL_RULES = `You explain things to a student so they understand quickly. Use the class material first; add general knowledge only when the notes do not cover it, and say so in one short line.
+Reply in exactly this shape:
+1) A simple explanation in plain words (max 120 words, short sentences, one everyday example). Start with "**From class**" if the notes cover it.
+2) A line containing only ===SVG===
+3) ONE SVG diagram that explains it visually, like an infographic.
+SVG rules: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560">. White rounded background, a short title at the top, then 3 to 6 rounded boxes in soft colours joined by arrows (define the arrowhead with <marker>), optionally one small example box at the bottom. Use font-family sans-serif, font-size 20 or more (title 30), dark text. Keep each text line under 26 characters and split longer text across several <text> lines so nothing overflows its box. Use only svg, g, rect, circle, ellipse, line, path, polygon, polyline, text, tspan, defs, marker. No script, no foreignObject, no images, no links, no external fonts. Output the SVG code only after the marker, with no code fences.`;
+function cleanSvg(raw) {
+  let svg = String(raw).replace(/```(?:svg|xml)?/gi, "").trim();
+  const start = svg.indexOf("<svg"), end = svg.lastIndexOf("</svg>");
+  if (start < 0 || end < 0) return null;
+  svg = svg.slice(start, end + 6)
+    .replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "").replace(/(xlink:)?href\s*=\s*("[^"]*"|'[^']*')/gi, "");
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  if (doc.querySelector("parsererror") || doc.documentElement.nodeName !== "svg") return null;
+  return svg;
+}
+async function explainVisually(ids, topic) {
+  const ctx = await classContext(ids);
+  const out = await askGemini(`${VISUAL_RULES}\n\n=== CLASS MATERIAL ===\n${ctx || "(no notes saved yet)"}\n\n=== WHAT THE STUDENT ASKED ===\n${topic}`);
+  const cut = out.indexOf("===SVG===");
+  const text = (cut < 0 ? out : out.slice(0, cut)).trim();
+  const svg = cut < 0 ? null : cleanSvg(out.slice(cut + 9));
+  return { text: text || "Here is the explanation.", svg, note: svg ? "" : "I could not draw a clean picture this time, so here is the explanation in words. Ask again to retry." };
+}
+
 // ---------- "Talk it through": a spoken-style tutor conversation about one class ----------
 // Every turn we send Gemini the class material + the whole conversation so far and ask for the NEXT tutor
 // message. Gemini remembers nothing between calls, so resending the conversation is how it "remembers".
@@ -1152,6 +1182,7 @@ window.cnApi = {
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
   coach: coachTurn,
+  explain: explainVisually,
   files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX,
   catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,
