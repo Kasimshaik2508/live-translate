@@ -36,6 +36,7 @@ const ICON = {
   notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15z"/><path d="M18.5 11.5a6.5 6.5 0 0 1-13 0M12 18v3"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  reminders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
@@ -75,7 +76,7 @@ css.textContent = `
     body > main > header img, body > main > header .brand small { display: none; }
   }
   @media (max-width: 899px) {
-    #lmNav { left: 0; right: 0; bottom: 0; height: var(--nav-h); border-top-width: 1px; display: grid; grid-template-columns: 1fr 1fr;
+    #lmNav { left: 0; right: 0; bottom: 0; height: var(--nav-h); border-top-width: 1px; display: grid; grid-template-columns: repeat(3, 1fr);
       gap: 4px; padding: 6px max(10px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px, env(safe-area-inset-left));
       background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
     #lmNav .lm-logo, #lmNav .lm-foot { display: none; }
@@ -87,9 +88,12 @@ css.textContent = `
   @media (max-width: 640px) { :root { --dock-h: 120px; } }
 
   /* ---- which page shows ---- */
-  body[data-page=notes] #app, body[data-page=notes] #setup, body[data-page=notes] #cn, body[data-page=notes] #installHint { display: none !important; }
+  body[data-page=notes] #app, body[data-page=notes] #setup, body[data-page=notes] #cn, body[data-page=notes] #installHint,
+  body[data-page=reminders] #app, body[data-page=reminders] #setup, body[data-page=reminders] #cn, body[data-page=reminders] #installHint { display: none !important; }
+  body[data-page=reminders] #notesPage, body:not([data-page=reminders]) #remindersPage { display: none !important; }
   body[data-page=live] #notesPage { display: none !important; }
   body[data-page=notes] main { max-width: 1280px; }
+  body[data-page=reminders] main { max-width: 860px; }
   @media (min-width: 1060px) {
     body[data-page=notes] main:has(#cn:not([hidden])) { display: block; }
   }
@@ -119,6 +123,24 @@ css.textContent = `
   .lm-ghead .lm-count { font-size: .78rem; color: var(--muted); }
   .lm-label { padding: 10px 10px 4px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .lm-startfolder { color: var(--accent) !important; }
+  #lmNav .lm-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; font-weight: 700; display: grid; place-items: center; }
+  #lmNav .lm-badge[hidden] { display: none; }
+  @media (max-width: 899px) { #lmNav .lm-badge { position: absolute; top: 4px; right: calc(50% - 26px); margin: 0; } }
+  #remindersPage { display: block; }
+  .lm-rhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .lm-rhead h2 { margin: 0; font-size: 1.15rem; flex: 1; }
+  .lm-rtabs { display: flex; gap: 6px; }
+  .lm-rtabs button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
+  .lm-rcard { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 14px; margin-bottom: 10px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line, rgba(128,128,128,.25)); }
+  .lm-rcard.done { opacity: .62; }
+  .lm-rcard.done .lm-rtitle { text-decoration: line-through; }
+  .lm-rcard input[type=checkbox] { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); }
+  .lm-rtitle { font-weight: 700; margin: 0 0 4px; }
+  .lm-rdetail { margin: 6px 0; line-height: 1.5; white-space: pre-wrap; }
+  .lm-rmeta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .82rem; color: var(--muted); }
+  .lm-rkind { padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; text-transform: capitalize; }
+  .lm-rdue { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, #d93025 14%, transparent); color: #d93025; font-weight: 700; }
+  .lm-racts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
   .lm-livebtn .lm-ic { width: 17px; height: 17px; }
   .lm-vis { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -371,11 +393,12 @@ const sessionById = (id) => A().sessions.find((s) => s.id === id);
 const PAGES = {
   notes: { label: "Class notes", sub: "Your classes, folders and questions", title: "Class notes" },
   live: { label: "Live translation", sub: "with class", title: "Live translation", subtitle: "Real-time translation for any class or meeting" },
+  reminders: { label: "Reminders", sub: "Homework and things to revisit", title: "Reminders" },
 };
 const nav = h("nav", { id: "lmNav", "aria-label": "Main" },
   h("div", { class: "lm-logo" }, h("img", { src: "icons/icon-192.png", alt: "" }), h("b", {}, "Live Translate")),
   ...Object.entries(PAGES).map(([key, p]) => h("button", { type: "button", class: "lm-item", "data-page": key, onclick: () => setPage(key) },
-    icon(key), h("span", {}, p.label, h("small", {}, p.sub)))),
+    icon(key), h("span", {}, p.label, h("small", {}, p.sub)), key === "reminders" ? h("span", { class: "lm-badge", id: "lmRemBadge", hidden: true }) : null)),
   h("div", { class: "lm-foot" }, "Notes follow your account on every device."));
 document.body.prepend(nav);
 
@@ -388,10 +411,11 @@ function setPage(page, { remember = true } = {}) {
     if (b.dataset.page === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   const head = $("header h1"), sub = $("header .brand small");
-  if (head) head.textContent = page === "notes" ? "Class notes" : "Live Translate";
-  if (sub) sub.textContent = page === "notes" ? "Your classes, folders and questions" : PAGES.live.subtitle;
-  document.title = page === "notes" ? "Class notes · Live Translate" : "Live Translate";
+  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : "Live Translate";
+  if (sub) sub.textContent = page === "notes" ? "Your classes, folders and questions" : page === "reminders" ? "Homework and things to revisit, picked up from your classes" : PAGES.live.subtitle;
+  document.title = page === "notes" ? "Class notes · Live Translate" : page === "reminders" ? "Reminders · Live Translate" : "Live Translate";
   if (page === "notes") renderAll();
+  if (page === "reminders") renderReminders();
   scrollTo({ top: 0 });
 }
 $("#settingsBtn")?.addEventListener("click", () => setPage("live", { remember: false })); // the key screen lives on the Live page
@@ -409,6 +433,8 @@ const page = h("section", { id: "notesPage", "data-view": "list", hidden: false 
   h("div", { class: "lm-col lm-libcol", id: "lmLib" }),
   h("div", { class: "lm-col lm-chatcol", id: "lmChat" }));
 $("main").append(page);
+const remPage = h("section", { id: "remindersPage", "aria-label": "Reminders" });
+$("main").append(remPage);
 
 // ---------- left: library ----------
 function renderList() {
@@ -1130,6 +1156,70 @@ document.addEventListener("cn-change", () => {
   }, 60);
 });
 
+// ---------- Reminders page ----------
+// Reminders come from two places: picked up automatically from what the teacher says during a class
+// (notes.js), or added by hand here. Each card has the class it came from, so one tap goes back to it.
+const KIND_LABEL = { homework: "Homework", revisit: "Revisit", research: "Research", deadline: "Deadline", other: "Reminder" };
+S.rtab = "open";
+function updateRemBadge() {
+  const n = (A()?.reminders ?? []).filter((r) => !r.done).length;
+  const b = $("#lmRemBadge"); if (!b) return;
+  b.textContent = n > 99 ? "99+" : String(n); b.hidden = n === 0;
+}
+function renderReminders() {
+  updateRemBadge();
+  if (S.page !== "reminders") return;
+  const api = A();
+  const all = api?.reminders ?? [];
+  const open = all.filter((r) => !r.done), done = all.filter((r) => r.done);
+  const list = S.rtab === "done" ? done : open;
+  const tab = (key, label, n) => h("button", { type: "button", class: "secondary small", "aria-pressed": String(S.rtab === key),
+    onclick: () => { S.rtab = key; renderReminders(); } }, `${label} (${n})`);
+  const addBtn = h("button", { type: "button", class: "small", onclick: () => addReminderByHand() }, icon("plus"), "Add");
+  addBtn.querySelector(".lm-ic").style.cssText = "width:14px;height:14px";
+  remPage.replaceChildren(h("div", { class: "lm-rhead" }, h("h2", {}), h("div", { class: "lm-rtabs" }, tab("open", "To do", open.length), tab("done", "Done", done.length)), addBtn));
+  if (api && !api.remindersOk) {
+    remPage.append(h("div", { class: "lm-blank" }, h("div", {}, h("h3", {}, "Reminders are not set up yet"),
+      h("p", {}, "Run the latest supabase-setup.sql once in Supabase (SQL Editor), then reload this page."))));
+    return;
+  }
+  if (!list.length) {
+    remPage.append(h("div", { class: "lm-blank" }, h("div", {},
+      h("div", { class: "lm-big" }, icon("reminders")),
+      h("h3", {}, S.rtab === "done" ? "Nothing done yet" : "No reminders yet"),
+      h("p", {}, S.rtab === "done" ? "Tick a reminder and it moves here."
+        : "While a class is recording, anything the teacher asks you to do (homework, revisit a topic, research something) is added here automatically. You can also add your own."))));
+    return;
+  }
+  for (const r of list) {
+    const s = r.sessionId != null ? sessionById(r.sessionId) : null;
+    const when = new Date(r.at ?? Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    remPage.append(h("div", { class: `lm-rcard${r.done ? " done" : ""}` },
+      h("input", { type: "checkbox", checked: r.done, "aria-label": `Mark "${r.title}" as ${r.done ? "not done" : "done"}`, onchange: () => api.toggleReminder(r.id) }),
+      h("div", {},
+        h("p", { class: "lm-rtitle" }, r.title),
+        h("div", { class: "lm-rmeta" }, h("span", { class: "lm-rkind" }, KIND_LABEL[r.kind] ?? "Reminder"),
+          r.dueText ? h("span", { class: "lm-rdue" }, `Due: ${r.dueText}`) : null,
+          h("span", {}, s ? `${s.title} · ${when}` : `Added ${when}`)),
+        r.detail ? h("p", { class: "lm-rdetail" }, r.detail) : null,
+        h("div", { class: "lm-racts" },
+          s ? h("button", { type: "button", class: "secondary small", onclick: () => { S.sel = s.id; S.selFolder = null; S.view = "chat"; setPage("notes", { remember: false }); renderAll(); } }, "Open the class") : null,
+          h("button", { type: "button", class: "secondary small", onclick: async () => {
+            if (await askConfirm({ title: "Delete this reminder?", text: `"${r.title}" will be removed.` })) api.removeReminder(r.id); } }, "Delete")))));
+  }
+}
+async function addReminderByHand() {
+  const title = await askText({ title: "New reminder", text: "What do you need to do?", ok: "Add", placeholder: "e.g. Revise outliers before Monday" });
+  if (!title) return;
+  try { await A().addReminder({ title, detail: "", kind: "other" }); toast("Reminder added."); } catch (err) { fail(err); }
+}
+document.addEventListener("cn-change", () => { updateRemBadge(); if (S.page === "reminders") renderReminders(); });
+// A reminder picked up while a class is running: tell the person right away.
+document.addEventListener("cn-reminder", (e) => {
+  const t = e.detail?.titles ?? [];
+  if (t.length) toast(`Reminder added: ${t[0]}${t.length > 1 ? ` (+${t.length - 1} more)` : ""}`, 6000);
+});
+
 // ---------- start ----------
 function init() {
   if (!A()) { // notes.js did not load (for example the Gemini library was blocked): say so instead of a blank page
@@ -1137,7 +1227,8 @@ function init() {
       h("h3", {}, "Class notes could not load"), h("p", {}, "Check your internet connection and reload the page."),
       h("button", { type: "button", onclick: () => location.reload() }, "Reload"))));
   }
-  const start = store.get("lt_page") === "notes" ? "notes" : "live";
+  const saved = store.get("lt_page");
+  const start = saved === "notes" || saved === "reminders" ? saved : "live";
   setPage(start, { remember: false });
 }
 init();

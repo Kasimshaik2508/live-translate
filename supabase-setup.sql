@@ -50,3 +50,22 @@ create policy "class-files delete own" on storage.objects for delete to authenti
 alter table public.class_files alter column session_id drop not null;
 alter table public.class_files
   add column if not exists folder_id bigint references public.class_folders(id) on delete cascade;
+
+
+-- 3) Reminders picked up from what the teacher says in class (homework, "revisit this", "research that")
+create table if not exists public.class_reminders (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  session_id bigint references public.class_sessions(id) on delete cascade,
+  kind text not null default 'other',
+  title text not null,
+  detail text not null default '',
+  due_text text not null default '',
+  done boolean not null default false,
+  at bigint,
+  created_at timestamptz not null default now()
+);
+alter table public.class_reminders enable row level security;
+drop policy if exists "own rows" on public.class_reminders;
+create policy "own rows" on public.class_reminders for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid());

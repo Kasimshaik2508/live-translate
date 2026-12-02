@@ -25,7 +25,7 @@ import { GoogleGenAI } from "https://cdn.jsdelivr.net/npm/@google/genai@2.29.1/+
 import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, toRow, fromRow, pageAll,
-} from "./notes-core.js?v=8";
+} from "./notes-core.js?v=9";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -58,7 +58,7 @@ let dbPromise = null;
 function openLocalDb() {
   dbPromise ??= new Promise((resolve, reject) => {
     // Version 2 adds the "folders" store. Upgrading keeps every existing class, line and note.
-    const open = indexedDB.open("class-notes", 3);
+    const open = indexedDB.open("class-notes", 4);
     open.onupgradeneeded = () => {
       const db = open.result;
       const has = (n) => db.objectStoreNames.contains(n);
@@ -68,6 +68,8 @@ function openLocalDb() {
       if (!has("folders")) db.createObjectStore("folders", { keyPath: "id", autoIncrement: true });
       // Version 3: attached files (photos, PDFs, slides, video). The file itself is stored in the row.
       if (!has("files")) db.createObjectStore("files", { keyPath: "id", autoIncrement: true }).createIndex("bySession", "sessionId");
+      // Version 4: reminders the teacher gives in class (homework, "revisit this", "research that").
+      if (!has("reminders")) db.createObjectStore("reminders", { keyPath: "id", autoIncrement: true }).createIndex("bySession", "sessionId");
     };
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
@@ -104,8 +106,8 @@ const local = {
   // Delete one class AND everything that belongs to it in a single transaction: all or nothing.
   async deleteSession(id) {
     const db = await openLocalDb();
-    const tx = db.transaction(["sessions", "chunks", "notes", "files"], "readwrite");
-    for (const name of ["chunks", "notes", "files"]) {
+    const tx = db.transaction(["sessions", "chunks", "notes", "files", "reminders"], "readwrite");
+    for (const name of ["chunks", "notes", "files", "reminders"]) {
       const s = tx.objectStore(name);
       const keys = await asPromise(s.index("bySession").getAllKeys(id));
       for (const key of keys) s.delete(key);
@@ -127,7 +129,7 @@ const local = {
 // auth.uid()), and the security rules only show you your own rows.
 // =====================================================================================
 let sb = null; // the Supabase client, created after the library loads
-const TABLES = { sessions: "class_sessions", chunks: "class_chunks", notes: "class_notes", folders: "class_folders", files: "class_files" };
+const TABLES = { sessions: "class_sessions", chunks: "class_chunks", notes: "class_notes", folders: "class_folders", files: "class_files", reminders: "class_reminders" };
 
 const cloud = {
   async add(kind, obj) {
@@ -428,6 +430,7 @@ async function makeNotes(session, { manual = false } = {}) {
       fromTs: fresh[0].ts, toTs: fresh.at(-1).ts, toChunkId: fresh.at(-1).id,
     });
     setStatus(current ? `Recording — notes updated at ${fmtTime(Date.now())}.` : "Notes saved.");
+    try { await findReminders(session, fresh, previous); } catch { /* reminders are a bonus: never let them break the notes */ }
     await refresh();
   } catch (err) {
     setStatus(friendly(err), true);
@@ -598,6 +601,7 @@ async function refresh(selectId) {
   checkSameName(); // also shows/hides the Type choice to match the "Start as" picker
   showUsage();
   await loadFolders();
+  await loadReminders();
   syncPanel();
   document.dispatchEvent(new CustomEvent("cn-change")); // the Class notes page redraws itself
 }
@@ -631,6 +635,65 @@ async function loadFolders() {
   } catch { folders = []; foldersOk = false; }
 }
 const needFolders = () => { if (!foldersOk) throw new Error("Folders are not set up in your online database yet (one-time step)."); };
+
+// ---------- reminders ----------
+// While a class is recorded, each new batch of lines is also read for things the teacher asks you to DO later
+// (homework, "revisit this topic", "research that", deadlines). Each becomes a reminder with enough detail to
+// make sense weeks later. They are listed on the Reminders page, newest first, and can be ticked off.
+let reminders = [];
+let remindersOk = true; // false when the online "class_reminders" table has not been created yet
+async function loadReminders() {
+  try { reminders = (await dbAll("reminders")).sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || b.id - a.id); remindersOk = true; }
+  catch { reminders = []; remindersOk = false; }
+}
+const REMINDER_PROMPT = `You read what a teacher said in class (already translated to English, it may contain small errors). Find ONLY things the teacher asks or tells the students to DO later: homework or assignments, topics to revisit or revise, things to research or read, things to practise or prepare, deadlines, tests, submissions, things to bring. Ignore the lesson itself and anything vague.
+Return ONLY a JSON array, no code fences. Each item: {"kind":"homework"|"revisit"|"research"|"deadline"|"other","title":"at most 8 words","detail":"3 to 5 sentences that still make sense weeks later without having been in class: name the topic it belongs to, say exactly what to do, include every detail the teacher gave (pages, examples, formats, tools, names) and why it matters if they said","due":"the deadline in the teacher's own words, or an empty string"}
+Use the class title and the recent notes only to name the topic correctly. If there is nothing to do, return [].`;
+const REMINDER_HINT = /homework|assignment|revisit|revise|revision|research|read |submit|deadline|\bdue\b|remember to|don't forget|do not forget|next class|next week|tomorrow|practi[cs]e|exercise|project|prepare|look up|finish|bring |quiz|test|exam|worksheet|go through|go over/i;
+async function findReminders(session, fresh, previousNotes) {
+  if (!remindersOk) return 0;
+  const talk = transcriptText(fresh);
+  if (!REMINDER_HINT.test(talk)) return 0; // cheap check first: most batches contain nothing to remember, so skip the call
+  const out = await askGemini(`${REMINDER_PROMPT}\n\nCLASS: ${session.title}\nRECENT NOTES (for context only):\n${previousNotes.slice(-1500) || "(none yet)"}\n\nSAID IN CLASS:\n${talk}`);
+  const m = out.match(/\[[\s\S]*\]/);
+  let items = [];
+  try { items = JSON.parse(m ? m[0] : "[]"); } catch { return 0; }
+  const have = new Set(reminders.filter((r) => r.sessionId === session.id).map((r) => String(r.title).toLowerCase().trim()));
+  const added = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    const title = String(it?.title ?? "").trim().slice(0, 120), detail = String(it?.detail ?? "").trim().slice(0, 1500);
+    if (!title || !detail || have.has(title.toLowerCase())) continue;
+    have.add(title.toLowerCase());
+    const kind = ["homework", "revisit", "research", "deadline"].includes(it.kind) ? it.kind : "other";
+    await dbAdd("reminders", { sessionId: session.id, kind, title, detail, dueText: String(it.due ?? "").trim().slice(0, 120), done: false, at: fresh.at(-1).ts });
+    added.push(title);
+  }
+  if (added.length) {
+    await loadReminders();
+    document.dispatchEvent(new CustomEvent("cn-reminder", { detail: { titles: added } }));
+  }
+  return added.length;
+}
+async function addReminder({ sessionId = null, kind = "other", title, detail = "", dueText = "" }) {
+  if (!remindersOk) throw new Error("Reminders are not set up in your online database yet (one-time step).");
+  title = String(title ?? "").trim();
+  if (!title) throw new Error("Write what the reminder is about.");
+  await dbAdd("reminders", { sessionId, kind, title: title.slice(0, 120), detail: String(detail).trim().slice(0, 1500), dueText: String(dueText).trim().slice(0, 120), done: false, at: Date.now() });
+  await loadReminders();
+  document.dispatchEvent(new CustomEvent("cn-change"));
+}
+async function toggleReminder(id) {
+  const r = reminders.find((x) => x.id === id);
+  if (!r) return;
+  r.done = !r.done;
+  await dbPut("reminders", r);
+  document.dispatchEvent(new CustomEvent("cn-change"));
+}
+async function removeReminder(id) {
+  await dbDel("reminders", id);
+  await loadReminders();
+  document.dispatchEvent(new CustomEvent("cn-change"));
+}
 
 // ---------- rename / delete a class ----------
 async function renameClass(id, title) {
@@ -1174,6 +1237,9 @@ window.cnApi = {
   get sessions() { return sessions; },
   get folders() { return folders; },
   get foldersOk() { return foldersOk; },
+  get reminders() { return reminders; },
+  get remindersOk() { return remindersOk; },
+  addReminder, toggleReminder, removeReminder,
   get recordingId() { return current?.id ?? null; },
   get ready() { return store === cloud ? !!activeUserId : true; },
   get userKey() { return store === cloud ? String(activeUserId) : "device"; },
