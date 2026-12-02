@@ -267,6 +267,23 @@ css.textContent = `
     border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
   #cnGate button { width: 100%; min-height: 48px; }
   #cnGate .note { text-align: center; margin: 12px 0 0; }
+  #cnGate input[type=password], #cnGate input[type=text] { width: 100%; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 12px; padding: 12px 14px; min-height: 48px; box-sizing: border-box; }
+  #cnGate .authtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--soft, rgba(128,128,128,.12)); }
+  #cnGate .authtabs button { min-height: 40px; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 600; box-shadow: none; }
+  #cnGate .authtabs button[aria-selected=true] { background: var(--panel); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .pwwrap { position: relative; }
+  .pwwrap input { padding-right: 64px !important; }
+  .pwwrap .linklike { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: auto !important; min-height: 36px !important; padding: 0 10px; }
+  .linklike { background: transparent !important; color: var(--accent) !important; border: 0 !important; box-shadow: none !important; font-weight: 600; cursor: pointer; font: inherit; font-size: .88rem; }
+  #cnGate .authlinks { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  #cnGate .authlinks .linklike { width: auto; min-height: 36px; padding: 0 4px; }
+  .pwbar { display: block; height: 6px; border-radius: 99px; background: var(--soft, rgba(128,128,128,.2)); overflow: hidden; margin-top: 8px; }
+  .pwbar i { display: block; height: 100%; width: 0; background: #d93025; transition: width .2s, background .2s; }
+  [data-level="3"] .pwbar i { background: #e8a200; } [data-level="4"] .pwbar i, [data-level="5"] .pwbar i { background: #1e9e5a; }
+  [id$="Meter"] small, #cnNewMeter small { display: block; margin-top: 4px; font-size: .82rem; color: var(--muted); text-align: left; }
+  #cnPwBox { display: grid; gap: 8px; margin-bottom: 8px; }
+  #cnPwBox input { width: 100%; box-sizing: border-box; }
 
   /* Account button (top right, next to Settings) and its small menu */
   #cnAcct { position: relative; }
@@ -793,18 +810,152 @@ function buildGate() {
           <li><span class="ic">📝</span><span><b>Automatic class notes</b><small>Structured notes written while the teacher talks.</small></span></li>
           <li><span class="ic">💬</span><span><b>Ask and catch up</b><small>Ask questions, or summarise the part you missed.</small></span></li>
         </ul>
+        <div class="authtabs" role="tablist" aria-label="How to sign in">
+          <button type="button" role="tab" id="cnTabPw" aria-selected="true">Password</button>
+          <button type="button" role="tab" id="cnTabLink" aria-selected="false">Email link</button>
+        </div>
         <div class="signin">
           <input id="cnEmail" type="email" placeholder="Your email" autocomplete="email" aria-label="Your email">
-          <button id="cnSendCode">Email me a sign-in link</button>
+          <div id="cnPwRow">
+            <div class="pwwrap">
+              <input id="cnPw" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
+              <button type="button" id="cnPwShow" class="linklike" aria-label="Show password">Show</button>
+            </div>
+            <div id="cnPwMeter" hidden><span class="pwbar"><i></i></span><small id="cnPwHint"></small></div>
+          </div>
+          <button id="cnSendCode">Sign in</button>
+          <div class="authlinks" id="cnAuthLinks">
+            <button type="button" id="cnToggleMode" class="linklike">New here? Create an account</button>
+            <button type="button" id="cnForgot" class="linklike">Forgot password?</button>
+          </div>
         </div>
-        <p id="cnAuthMsg" class="note">No password needed. Your notes are saved to your account, on any device.</p>
+        <p id="cnAuthMsg" class="note">Your notes are saved to your account, on any device.</p>
       </div>
     </div>`;
   document.body.append(gate);
   document.querySelector("main").inert = true;
-  g("cnSendCode").onclick = sendLink;
-  g("cnEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") sendLink(); });
+  g("cnSendCode").onclick = submitAuth;
+  g("cnEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") submitAuth(); });
+  g("cnPw").addEventListener("keydown", (e) => { if (e.key === "Enter") submitAuth(); });
+  g("cnPw").addEventListener("input", () => { if (authMode === "up") { showStrength(g("cnPw").value, "cnPwMeter", "cnPwHint"); authMsg("Choose a password of at least 8 characters with letters and numbers."); } });
+  g("cnTabPw").onclick = () => setAuthTab("pw");
+  g("cnTabLink").onclick = () => setAuthTab("link");
+  g("cnToggleMode").onclick = () => { authMode = authMode === "in" ? "up" : "in"; renderAuth(); };
+  g("cnForgot").onclick = forgotPassword;
+  g("cnPwShow").onclick = () => togglePwShow("cnPw", "cnPwShow");
+  renderAuth();
 }
+
+// ----- password sign-in -----
+// Two tabs: "Password" (sign in, or create an account) and "Email link" (no password, as before).
+// The password never leaves the browser except to Supabase, which stores only a hash of it (never the password itself).
+let authTab = "pw", authMode = "in"; // authMode: "in" = sign in, "up" = create account
+function renderAuth() {
+  const pw = authTab === "pw";
+  g("cnTabPw").setAttribute("aria-selected", String(pw));
+  g("cnTabLink").setAttribute("aria-selected", String(!pw));
+  g("cnPwRow").hidden = !pw;
+  g("cnAuthLinks").hidden = !pw;
+  g("cnPw").autocomplete = authMode === "up" ? "new-password" : "current-password";
+  g("cnPwMeter").hidden = !(pw && authMode === "up");
+  g("cnForgot").hidden = authMode === "up";
+  g("cnToggleMode").textContent = authMode === "in" ? "New here? Create an account" : "Already have an account? Sign in";
+  g("cnSendCode").textContent = !pw ? "Email me a sign-in link" : authMode === "in" ? "Sign in" : "Create account";
+  authMsg(!pw ? "No password needed: we email you a link." : authMode === "up" ? "Choose a password of at least 8 characters with letters and numbers." : "Your notes are saved to your account, on any device.");
+}
+function setAuthTab(tab) { authTab = tab; renderAuth(); }
+function togglePwShow(inputId, btnId) {
+  const i = document.getElementById(inputId), b = document.getElementById(btnId);
+  const show = i.type === "password";
+  i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+}
+const COMMON_PASSWORDS = /^(password|passw0rd|12345678|123456789|1234567890|qwertyui|qwerty123|iloveyou|admin123|welcome1|letmein1|abc12345|password1|password123)$/i;
+function passwordProblem(p) {
+  if (p.length < 8) return "Use at least 8 characters.";
+  if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) return "Mix letters and numbers.";
+  if (COMMON_PASSWORDS.test(p)) return "That password is too common. Pick something less guessable.";
+  return "";
+}
+function showStrength(p, meterId, hintId) {
+  const meter = document.getElementById(meterId), hint = document.getElementById(hintId);
+  let score = 0;
+  if (p.length >= 8) score++; if (p.length >= 12) score++;
+  if (/[a-z]/.test(p) && /[A-Z]/.test(p)) score++;
+  if (/\d/.test(p)) score++; if (/[^A-Za-z0-9]/.test(p)) score++;
+  if (passwordProblem(p)) score = Math.min(score, 1);
+  const label = !p ? "" : passwordProblem(p) || ["", "Weak", "Fair", "Good", "Strong", "Very strong"][Math.max(1, Math.min(5, score))];
+  meter.dataset.level = String(p ? Math.max(1, Math.min(5, score)) : 0);
+  meter.querySelector("i").style.width = `${p ? Math.max(1, Math.min(5, score)) * 20 : 0}%`;
+  hint.textContent = label;
+}
+async function submitAuth() {
+  if (authTab === "link") return sendLink();
+  if (!sb) { authMsg("Still loading. Try again in a moment.", true); return; }
+  const email = g("cnEmail").value.trim(), password = g("cnPw").value;
+  if (!/^\S+@\S+\.\S+$/.test(email)) { authMsg("Enter a valid email address.", true); return; }
+  if (!password) { authMsg("Enter your password.", true); return; }
+  if (authMode === "up") { const bad = passwordProblem(password); if (bad) { authMsg(bad, true); return; } }
+  g("cnSendCode").disabled = true;
+  authMsg(authMode === "up" ? "Creating your account…" : "Signing in…");
+  const back = location.origin + location.pathname;
+  const { data, error } = authMode === "up"
+    ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: back } })
+    : await sb.auth.signInWithPassword({ email, password });
+  if (!gate) return; // signed in (maybe in another tab) meanwhile
+  g("cnSendCode").disabled = false;
+  if (error) { authMsg(authError(error), true); return; }
+  g("cnPw").value = "";
+  if (authMode === "up" && !data?.session) { // Supabase asks for the email to be confirmed first
+    authMsg(`Almost done: we emailed a confirmation link to ${email}. Click it, then sign in here with your password.`);
+    authMode = "in"; renderAuth(); authMsg(`Almost done: we emailed a confirmation link to ${email}. Click it, then sign in here with your password.`);
+  }
+  // when a session exists, onAuthStateChange signs us in and opens the app
+}
+async function forgotPassword() {
+  if (!sb) { authMsg("Still loading. Try again in a moment.", true); return; }
+  const email = g("cnEmail").value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) { authMsg("Type your email above first, then press Forgot password.", true); return; }
+  authMsg("Sending…");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (!gate) return;
+  if (error) { authMsg(authError(error), true); return; }
+  authMsg(`If ${email} has an account, we emailed a link to choose a new password. Check spam if it does not arrive.`);
+}
+
+// Opened from the emailed "reset password" link: ask for a new password, then sign in.
+function showRecovery() {
+  if (!gate) buildGate();
+  g("cnGateLead").hidden = true;
+  const form = g("cnGateForm");
+  form.hidden = false;
+  form.innerHTML = `
+    <div class="signin">
+      <h3 style="margin:0;text-align:center">Choose a new password</h3>
+      <div class="pwwrap"><input id="cnNewPw" type="password" placeholder="New password" autocomplete="new-password" aria-label="New password">
+        <button type="button" id="cnNewPwShow" class="linklike" aria-label="Show password">Show</button></div>
+      <div id="cnNewMeter"><span class="pwbar"><i></i></span><small id="cnNewHint"></small></div>
+      <button id="cnSaveNewPw">Save password and sign in</button>
+    </div>
+    <p id="cnAuthMsg" class="note">Use at least 8 characters with letters and numbers.</p>`;
+  const input = g("cnNewPw");
+  input.addEventListener("input", () => showStrength(input.value, "cnNewMeter", "cnNewHint"));
+  g("cnNewPwShow").onclick = () => togglePwShow("cnNewPw", "cnNewPwShow");
+  const save = async () => {
+    const bad = passwordProblem(input.value);
+    if (bad) { authMsg(bad, true); return; }
+    g("cnSaveNewPw").disabled = true; authMsg("Saving…");
+    const { data, error } = await sb.auth.updateUser({ password: input.value });
+    g("cnSaveNewPw").disabled = false;
+    if (error) { authMsg(authError(error), true); return; }
+    history.replaceState(null, "", location.pathname + location.search); // remove the recovery token from the address
+    recovering = false;
+    applyUser(data.user ?? (await sb.auth.getSession()).data.session?.user ?? null);
+  };
+  g("cnSaveNewPw").onclick = save;
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+  input.focus();
+}
+let recovering = false;
 function showGateForm() { if (!gate) buildGate(); g("cnGateLead").hidden = true; g("cnGateForm").hidden = false; }
 function openApp() { gate?.remove(); gate = null; document.querySelector("main").inert = false; }
 
@@ -818,6 +969,13 @@ acct.innerHTML = `
     <p class="note">Signed in as<br><b id="cnAcctEmail"></b></p>
     <p class="note">Your class notes are saved to your online account.</p>
     <p id="cnAcctMsg" class="note" style="color:var(--error)"></p>
+    <div id="cnPwBox" hidden>
+      <div class="pwwrap"><input id="cnAcctPw" type="password" placeholder="New password" autocomplete="new-password" aria-label="New password">
+        <button type="button" id="cnAcctPwShow" class="linklike" aria-label="Show password">Show</button></div>
+      <div id="cnAcctMeter"><span class="pwbar"><i></i></span><small id="cnAcctHint"></small></div>
+      <button id="cnPwSave" class="small" type="button">Save password</button>
+    </div>
+    <button id="cnPwToggle" class="secondary small" type="button">Set or change password</button>
     <button id="cnSignOut" class="secondary small" type="button">Sign out</button>
   </div>`;
 {
@@ -835,6 +993,11 @@ document.addEventListener("click", (e) => { if (!acct.contains(e.target)) ac("cn
 
 function authError(err) {
   const msg = String(err?.message ?? err);
+  if (/invalid login credentials/i.test(msg)) return "Wrong email or password. If you have only used the email link before, use Forgot password to create one.";
+  if (/already registered|already been registered/i.test(msg)) return "That email already has an account. Sign in instead, or use Forgot password.";
+  if (/email not confirmed/i.test(msg)) return "Confirm your email first: open the confirmation link we sent you, then sign in.";
+  if (/password.*(at least|short|weak|characters)/i.test(msg)) return msg.slice(0, 160);
+  if (/same password|different from the old/i.test(msg)) return "Pick a password different from your current one.";
   if (/rate limit|too many|429|seconds/i.test(msg)) return "Too many emails requested. Wait a few minutes and try again.";
   if (/not authorized|not allowed|invalid|expired|token/i.test(msg)) return "Could not send the sign-in email: " + msg.slice(0, 120);
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Could not reach the server. Check your internet connection.";
@@ -857,6 +1020,18 @@ async function sendLink() {
   // Supabase shares the login between tabs of the same site, so onAuthStateChange (below) fires here too.
 }
 
+ac("cnPwToggle").onclick = () => { ac("cnPwBox").hidden = !ac("cnPwBox").hidden; ac("cnAcctMsg").textContent = ""; };
+ac("cnAcctPw").addEventListener("input", () => showStrength(ac("cnAcctPw").value, "cnAcctMeter", "cnAcctHint"));
+ac("cnAcctPwShow").onclick = () => togglePwShow("cnAcctPw", "cnAcctPwShow");
+ac("cnPwSave").onclick = async () => {
+  const msg = ac("cnAcctMsg"), pw = ac("cnAcctPw").value, bad = passwordProblem(pw);
+  if (bad) { msg.style.color = "var(--error)"; msg.textContent = bad; return; }
+  msg.style.color = "var(--muted)"; msg.textContent = "Saving…";
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) { msg.style.color = "var(--error)"; msg.textContent = authError(error); return; }
+  ac("cnAcctPw").value = ""; showStrength("", "cnAcctMeter", "cnAcctHint"); ac("cnPwBox").hidden = true;
+  msg.textContent = "Password saved. You can now sign in with it.";
+};
 ac("cnSignOut").onclick = async () => {
   if (current) { ac("cnAcctMsg").textContent = "End the class before signing out."; return; }
   ac("cnAcctMenu").hidden = true;
@@ -1351,6 +1526,7 @@ if (CLOUD) buildGate(); // cover the app right away, before we know whether anyo
   }
   // If the emailed link was expired or already used, Supabase puts the reason in the address (#error_description=...).
   const linkError = new URLSearchParams(location.hash.slice(1)).get("error_description");
+  recovering = /(^|[#&])type=recovery(&|$)/.test(location.hash); // opened from a "reset password" email
   try {
     // Loaded only now, and only in cloud mode, so a CDN problem cannot break the rest of the page.
     const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
@@ -1362,7 +1538,12 @@ if (CLOUD) buildGate(); // cover the app right away, before we know whether anyo
   }
   store = cloud;
   const { data } = await sb.auth.getSession(); // also picks up a login that arrived through the emailed link
-  applyUser(data.session?.user ?? null);
+  if (recovering && data.session) showRecovery(); // let them choose a new password before entering the app
+  else applyUser(data.session?.user ?? null);
   if (linkError && !data.session) authMsg(linkError.replace(/\+/g, " ") + " Send a new link below.", true);
-  sb.auth.onAuthStateChange((_event, session) => applyUser(session?.user ?? null));
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") { recovering = true; showRecovery(); return; }
+    if (recovering) return; // stay on the "choose a new password" screen until it is saved
+    applyUser(session?.user ?? null);
+  });
 })();
