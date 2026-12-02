@@ -47,7 +47,7 @@ async function startNotes() {
   $("cnStart").click();
   const ok = await until(notesOn);
   notesBusy = false;
-  if (!ok) say("Class notes could not start. The Class notes panel says why.");
+  if (!ok) say(`Class notes could not start. ${$("cnStatus")?.textContent || "The Class notes panel says why."}`);
   return ok;
 }
 
@@ -65,6 +65,12 @@ const stopMic = () => { if (micLive()) mic.click(); };
 
 async function startSession() {
   if (!want.translate && !want.notes) return;
+  // A new class needs a name first. Nothing starts (not even the microphone) until it has one.
+  if (want.notes && notesAvailable() && !notesOn() && $("cnPick").value === "new" && !$("cnTitle").value.trim()) {
+    $("cnStart").click(); // shows the reason, highlights the name box and moves there
+    say("Name the class first (the highlighted box in Class setup), then press Start again. Or choose an existing class in “Start as”.");
+    return;
+  }
   active = true;
   captions = want.translate;
   say("");

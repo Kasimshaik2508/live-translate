@@ -162,6 +162,10 @@ css.textContent = `
   .lm-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
   .lm-bar.warn i { background: #d93025; }
   .lm-lang { min-height: 36px; max-width: 190px; border-radius: 999px; padding: 0 10px; font-size: .85rem; }
+  .lm-err { margin: 6px 0 0; color: var(--error); font-size: .88rem; }
+  .lm-sub { margin: 14px 0 6px; font-size: .88rem; color: var(--muted); }
+  .lm-addto { width: 100%; justify-content: flex-start; text-align: left; margin-bottom: 6px; }
+  .lm-addto small { margin-left: auto; color: var(--muted); }
   .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
   .lm-livebtn .lm-ic { width: 17px; height: 17px; }
   .lm-vis { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -655,14 +659,54 @@ async function removeClass(s) {
 
 // Start a NEW class that is saved in a folder: go to the Live page with the folder remembered. Press Start
 // class session there and the class is created inside that folder.
-function startClassIn(folderId) {
-  const problem = A().startInFolder(folderId);
+// Starting a class always asks for its NAME first, because the name is how you tell classes apart and how you
+// decide between a new class and adding to an existing one. The dialog also lists recent classes to add to instead.
+const askClassName = (folder) => dialog((dlg, finish) => {
+  const api = A();
+  const input = h("input", { type: "text", maxlength: "120", placeholder: "Class name, e.g. EDA – Outliers", "aria-label": "Class name", "aria-required": "true" });
+  const err = h("p", { class: "lm-err", role: "alert", hidden: true }, "Please type a name for the class.");
+  const recent = [...api.sessions].filter((x) => folder ? x.folderId === folder.id : true).sort(byNewest).slice(0, 5);
+  dlg.append(h("h3", {}, "Name this class"),
+    h("p", {}, folder ? `It will be saved in the folder "${folder.name}".` : "Give it a name so you can find it later."),
+    h("form", { onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); if (!v) { err.hidden = false; input.focus(); return; } finish({ name: v }); } },
+      input, err,
+      h("div", { class: "lm-acts" },
+        h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Cancel"),
+        h("button", { type: "submit" }, "Start new class"))),
+    recent.length ? h("div", { class: "lm-radios" },
+      h("p", { class: "lm-sub" }, "Or add to a class you already have:"),
+      recent.map((x) => h("button", { type: "button", class: "secondary small lm-addto", onclick: () => finish({ id: x.id }) },
+        `Add to “${x.title}”`, h("small", {}, ` ${new Date(x.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`)))) : null);
+  setTimeout(() => input.focus(), 30);
+});
+// The same name as an existing class: new class, or add to the old one? (Never silently make a duplicate.)
+const askSameName = (hit) => dialog((dlg, finish) => {
+  dlg.append(h("h3", {}, "You already have this class"),
+    h("p", {}, `“${hit.title}” (${new Date(hit.startedAt).toLocaleDateString()}) already exists. Do you want to add to it, or start a separate class with the same name?`),
+    h("div", { class: "lm-acts" },
+      h("button", { type: "button", class: "secondary", onclick: () => finish("new") }, "Start separate class"),
+      h("button", { type: "button", onclick: () => finish("add") }, "Add to existing")));
+});
+
+async function startClassIn(folderId) {
+  const api = A();
+  const problem = api.startInFolder(folderId);
   if (problem) { toast(problem, 6000); return; }
-  const folder = A().folders.find((f) => f.id === folderId);
+  const folder = api.folders.find((f) => f.id === folderId);
+  const answer = await askClassName(folder);
+  if (!answer) { api.startInFolder(null); return; }
+  if (answer.id != null) { continueRecording(answer.id); return; } // add to an existing class
+  const same = api.sessions.find((x) => x.title.trim().toLowerCase() === answer.name.toLowerCase());
+  if (same) {
+    const choice = await askSameName(same);
+    if (!choice) { api.startInFolder(null); return; }
+    if (choice === "add") { continueRecording(same.id); return; }
+  }
+  api.startInFolder(folderId); // sets "Start as: new class" and the folder
+  const title = $("#cnTitle"); if (title) { title.value = answer.name; title.dispatchEvent(new Event("input", { bubbles: true })); }
   const notesChip = $("#featNotes");
   setPage("live", { remember: false });
   if (!notesChip || notesChip.disabled) {
-    // Notes cannot run (not signed in, or class setup not available): say so instead of failing silently.
     toast("Class notes are not available yet. Sign in (or wait a moment) and try again.", 8000);
     return;
   }
@@ -670,9 +714,9 @@ function startClassIn(folderId) {
   const go = $("#sessionBtn");
   if (go && !go.disabled && !go.classList.contains("live")) {
     go.click(); // start right away, so one tap = class running inside the folder
-    toast(folder ? `Class started in "${folder.name}".` : "Class started.", 5000);
+    toast(folder ? `Class “${answer.name}” started in "${folder.name}".` : `Class “${answer.name}” started.`, 5000);
   } else {
-    toast(folder ? `Ready: saved in "${folder.name}". Press Start class session.` : "Ready. Press Start class session.", 7000);
+    toast(`Ready: “${answer.name}”. Press Start class session.`, 7000);
   }
 }
 

@@ -234,6 +234,7 @@ css.textContent = `
   #cn .cn-tabs button[aria-selected=true] { background: var(--accent-soft, var(--panel)); color: var(--accent);
     box-shadow: inset 0 0 0 1px var(--accent); }
   #cn .cn-pane { margin-top: 4px; }
+  #cn #cnTitle.need { border-color: var(--error); box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 22%, transparent); }
   #cn #cnStatus { min-height: 1.5em; margin: 12px 0 0; }
   #cn .cn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   #cn .cn-manage { margin-top: 16px; }
@@ -314,7 +315,7 @@ panel.innerHTML = `
   <div id="cnMain" hidden>
     <p id="cnImport" class="note" hidden></p>
     <select id="cnSession" hidden></select>
-    <p class="note" id="cnIntro" style="margin-top:0">Optional: name the class, or choose a type. Notes record when <b>Class notes</b> is switched on above and the session is started. For a Google Meet or Zoom call, choose type <b>Meeting</b>. To add to an old class, use <b>Continue recording</b> on the Class notes page.</p>
+    <p class="note" id="cnIntro" style="margin-top:0">Give a new class a name (required), or choose an existing class in <b>Start as</b> to add to it. Notes record when <b>Class notes</b> is switched on above and the session is started. For a Google Meet or Zoom call, choose type <b>Meeting</b>. To add to an old class, use <b>Continue recording</b> on the Class notes page.</p>
     <label>Start as <select id="cnPick"></select></label>
     <p id="cnFolderNote" class="note" hidden></p>
     <div style="margin-top:10px">
@@ -331,7 +332,7 @@ panel.innerHTML = `
       </select></label>
     </div>
     <div class="keyrow" style="margin-top:10px">
-      <input id="cnTitle" type="text" placeholder="Class title (optional)">
+      <input id="cnTitle" type="text" placeholder="Class name (required), e.g. EDA – Outliers" aria-required="true" maxlength="120">
       <button id="cnStart">Start recording notes</button>
       <button id="cnEnd" class="secondary" hidden>End class</button>
     </div>
@@ -461,16 +462,24 @@ async function makeNotes(session, { manual = false } = {}) {
 
 // ---------- start / end a class ----------
 $("cnStart").onclick = async () => {
+  const pick = $("cnPick").value;
+  // A new class MUST have a name: it is how you tell classes apart, and how you decide between starting a new
+  // class and adding to an existing one. (Continuing an old class needs no name: it already has one.)
+  if (pick === "new" && !$("cnTitle").value.trim()) {
+    setStatus("Give the class a name first (for example “EDA – Outliers”), or pick an existing class in “Start as” to add to it.", true);
+    $("cnTitle").classList.add("need");
+    $("cnTitle").scrollIntoView({ block: "center", behavior: "smooth" });
+    $("cnTitle").focus();
+    return;
+  }
   // Rows already on screen belong to earlier talk — mark them so they are not saved into this class.
   document.querySelectorAll("#log .row").forEach((r) => { r.dataset.cnSaved = "1"; });
-  const pick = $("cnPick").value;
   try {
     if (pick === "new") {
       const started = Date.now();
       const kind = $("cnKind").value === "meeting" ? "meeting" : "class";
       const folder = folders.find((f) => f.id === nextFolderId); // set by "Start class in this folder"
-      const title = $("cnTitle").value.trim()
-        || `${folder ? `${folder.name} · ` : ""}${kind === "meeting" ? "Meeting" : "Class"} ${new Date(started).toLocaleDateString()}`;
+      const title = $("cnTitle").value.trim();
       const folderId = folder ? folder.id : null;
       const id = await dbAdd("sessions", { title, kind, startedAt: started, endedAt: null, ...(foldersOk ? { folderId } : {}) });
       current = { id, title, kind, startedAt: started, endedAt: null, folderId };
@@ -566,7 +575,7 @@ function checkSameName() {
   );
   box.hidden = false;
 }
-$("cnTitle").addEventListener("input", checkSameName);
+$("cnTitle").addEventListener("input", () => { $("cnTitle").classList.remove("need"); if ($("cnTitle").value.trim() && lastStatus.bad) setStatus(""); checkSameName(); });
 
 $("cnEnd").onclick = async () => {
   const session = current;
