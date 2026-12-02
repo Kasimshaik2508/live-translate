@@ -166,6 +166,12 @@ css.textContent = `
   .lm-sub { margin: 14px 0 6px; font-size: .88rem; color: var(--muted); }
   .lm-addto { width: 100%; justify-content: flex-start; text-align: left; margin-bottom: 6px; }
   .lm-addto small { margin-left: auto; color: var(--muted); }
+  #lmAway { position: fixed; right: 16px; bottom: 16px; z-index: 40; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1.5px solid var(--accent); font-weight: 700; box-shadow: 0 4px 16px rgb(0 0 0 / .18); }
+  #lmAway.away { background: var(--live); color: #fff; border-color: var(--live); }
+  #lmAway[hidden] { display: none; }
+  .lm-trange { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+  .lm-trange input, .lm-trange select { min-height: 40px; }
+  .lm-err { color: var(--live); margin: 4px 0; min-height: 1em; }
   .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
   .lm-livebtn .lm-ic { width: 17px; height: 17px; }
   .lm-vis { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -784,7 +790,7 @@ function renderChat() {
   const summary = h("div", { class: `lm-summary${S.expanded ? " open" : ""}`, id: "lmSummary" });
   const msgs = h("div", { class: "lm-msgs", id: "lmMsgs" });
   const chips = h("div", { class: "lm-chips", id: "lmChips" }, ...QUICK.map((c) =>
-    h("button", { type: "button", class: "lm-chip", onclick: () => (c.special === "talk" ? talkItThrough(s) : send(c.label, c)), title: c.hint }, icon("spark"), c.label)));
+    h("button", { type: "button", class: "lm-chip", onclick: () => (c.special === "talk" ? talkItThrough(s) : c.special === "catchup" ? catchupFlow(s, c) : send(c.label, c)), title: c.hint }, icon("spark"), c.label)));
   const files = h("div", { class: "lm-files", id: "lmFiles" });
   col.append(h("div", { class: "lm-scroll", id: "lmScroll" }, h("div", { class: "lm-inner" }, summary, files, chips, msgs)));
 
@@ -1031,7 +1037,7 @@ const QUICK = [
   { label: "Summarize", hint: "A short summary", prompt: "Summarize this class in a short, clear list of the main ideas. Keep it brief." },
   { label: "Key points", hint: "What to remember", prompt: "List the key points, definitions and any formulas or dates I should remember from this class." },
   { label: "Quiz me", hint: "Practice questions", prompt: "Quiz me on this class. Ask ONE question now and wait for my answer. After I answer, tell me if I was right, explain briefly, then ask the next question. In the 'Beyond the class' part just leave a short hint, not the answer." },
-  { label: "What did I miss", hint: "The last 15 minutes", special: "catchup" },
+  { label: "What did I miss", hint: "The times you were away, or a time you choose", special: "catchup" },
   { label: "Explain visually", hint: "A simple explanation with a diagram", special: "visual" },
   { label: "Talk it through", hint: "A spoken Q&A with a score at the end", special: "talk" },
 ];
@@ -1058,7 +1064,9 @@ async function send(text, quick = null) {
       const res = await api.explain(ids, topic);
       reply = { role: "assistant", text: res.text + (res.note ? `\n\n${res.note}` : ""), svg: res.svg || undefined };
     } else if (quick?.special === "catchup") {
-      reply = { role: "assistant", text: `**From class** (the last 15 minutes)\n${await api.catchUp(id, 15)}` };
+      if (quick.gaps) reply = { role: "assistant", text: `**The times you were away**\n${await api.catchUpGaps(id)}` };
+      else if (quick.from) reply = { role: "assistant", text: `**From class** (${hhmm(new Date(quick.from))}–${hhmm(new Date(quick.to))})\n${await api.catchUpRange(id, quick.from, quick.to)}` };
+      else reply = { role: "assistant", text: `**From class** (the last 15 minutes)\n${await api.catchUp(id, 15)}` };
     } else {
       const ids = S.scope === "all" ? api.sessions.map((x) => x.id)
         : S.scope === "folder" && s.folderId != null ? api.sessions.filter((x) => x.folderId === s.folderId).map((x) => x.id) : [id];
@@ -1077,6 +1085,76 @@ async function send(text, quick = null) {
 }
 
 
+
+// ---------- What did I miss ----------
+// The app can't know what you missed, so it asks. While a class is recording and you have not marked any
+// away time, the chip keeps the quick "last 15 minutes". Otherwise a small window lets you pick: the times
+// you pressed "I'm away", or a from/to time (useful after class has finished).
+const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const dayOf = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+async function catchupFlow(s, chip) {
+  const api = A(), id = s.id;
+  const live = api.recordingId === id;
+  const gaps = api.awayGaps(id);
+  if (live && !gaps.length) { send(chip.label, chip); return; }
+  const chunks = await api.chunksFor(id);
+  if (!chunks.length) { toast("No speech was saved in this class yet."); return; }
+  const stamps = chunks.map((c) => c.ts), first = Math.min(...stamps), last = Math.max(...stamps);
+  const days = [...new Set(stamps.map(dayOf))].sort();
+  const pick = await dialog((dlg, finish) => {
+    const from = h("input", { type: "time", value: hhmm(new Date(first)), "aria-label": "From" });
+    const to = h("input", { type: "time", value: hhmm(new Date(last)), "aria-label": "To" });
+    const day = h("select", { "aria-label": "Day" }, ...days.map((d) => h("option", { value: d }, d)));
+    day.value = dayOf(last);
+    const err = h("p", { class: "lm-err", role: "alert" });
+    const go = (e) => {
+      e.preventDefault();
+      const f = new Date(`${day.value}T${from.value}:00`).getTime(), t = new Date(`${day.value}T${to.value}:59`).getTime();
+      if (!from.value || !to.value || !(f < t)) { err.textContent = "Choose a start time that is before the end time."; return; }
+      finish({ from: f, to: t });
+    };
+    dlg.append(h("h3", {}, "What did you miss?"),
+      h("p", {}, "I can't tell when you stopped listening, so tell me. This class was saved from ", h("b", {}, hhmm(new Date(first))), " to ", h("b", {}, hhmm(new Date(last))), "."),
+      ...(gaps.length ? [h("button", { type: "button", onclick: () => finish({ gaps: true }) },
+        `Summarize the ${gaps.length} time${gaps.length === 1 ? "" : "s"} I marked away`),
+        h("p", { class: "lm-cmeta" }, gaps.map((g) => `${hhmm(new Date(g.from))}–${g.to ? hhmm(new Date(g.to)) : "now"}`).join(" · "))] : []),
+      h("form", { onsubmit: go },
+        h("p", {}, gaps.length ? "Or choose a time yourself:" : "Choose the time you were away:"),
+        h("div", { class: "lm-trange" }, ...(days.length > 1 ? [day] : []), from, h("span", {}, "to"), to), err,
+        h("div", { class: "lm-acts" },
+          h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Cancel"),
+          h("button", { type: "submit" }, "Summarize that time"))));
+  });
+  if (!pick) return;
+  if (pick.gaps) send("What did I miss (the times I was away)", { ...chip, gaps: true });
+  else send(`What did I miss (${hhmm(new Date(pick.from))}–${hhmm(new Date(pick.to))})`, { ...chip, from: pick.from, to: pick.to });
+}
+
+// A floating "I'm away / I'm back" button, shown on every page while a class is recording.
+const awayBtn = h("button", { type: "button", id: "lmAway", hidden: true });
+document.body.append(awayBtn);
+awayBtn.addEventListener("click", () => {
+  const api = A(), id = api?.recordingId;
+  if (id == null) return;
+  if (api.awayOpen(id)) {
+    const g = api.markBack(id);
+    toast(`Saved. You were away ${hhmm(new Date(g.from))}–${hhmm(new Date(g.to))}. Open this class in Class notes and tap "What did I miss".`, 6500);
+  } else { api.markAway(id); toast("Marked as away. Press the button again when you are back."); }
+  updateAway();
+});
+function updateAway() {
+  const api = A(), id = api?.recordingId;
+  awayBtn.hidden = id == null;
+  if (id == null) return;
+  const open = api.awayOpen(id);
+  awayBtn.classList.toggle("away", !!open);
+  if (open) {
+    const sec = Math.max(0, Math.round((Date.now() - open.from) / 1000));
+    awayBtn.textContent = `I'm back · away ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  } else awayBtn.textContent = "I'm away";
+}
+setInterval(updateAway, 1000);
+document.addEventListener("cn-change", updateAway);
 
 // ---------- Talk it through ----------
 // A tutor conversation about one class. Gemini asks one question at a time, reacts to the answer, and after

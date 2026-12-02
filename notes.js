@@ -584,6 +584,7 @@ $("cnEnd").onclick = async () => {
   try {
     await scanRows({ force: true });          // save whatever is still on screen
     session.endedAt = Date.now();
+    markBack(session.id);                     // an unfinished "I'm away" ends with the class
     await dbPut("sessions", session);
     current = null;
     setStatus(`Ended "${session.title}". Everything is saved.`);
@@ -740,6 +741,7 @@ async function renameClass(id, title) {
 async function deleteClass(id) {
   const session = sessions.find((s) => s.id === id);
   if (!session) return;
+  clearAway(id);
   const live = current?.id === id;
   try {
     if (live) {
@@ -1473,6 +1475,50 @@ async function catchUpClass(id, minutes = 15) {
   return askGemini(catchupPrompt(transcriptText(recent), hhmm(new Date(from)), hhmm(new Date(end))));
 }
 
+// ---------- "I'm away" marks and time-range catch-up ----------
+// WHY: the app cannot know when you stopped listening. So you tell it: press "I'm away" and later "I'm back"
+// while the class is recording. We save each gap as {from, to} (clock times), and "What did I miss" later
+// summarizes ONLY the saved speech inside those gaps. For a finished class you can also type a from/to time.
+// The marks are tiny, so they live in this browser's localStorage (per class), not in the database: no new
+// table to create. The catch: they do not follow you to another device.
+const awayKey = (id) => `cn_away_${store === cloud ? activeUserId : "device"}_${id}`;
+function awayGaps(id) {
+  try { const v = JSON.parse(localStorage.getItem(awayKey(id)) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function awaySave(id, list) {
+  try { localStorage.setItem(awayKey(id), JSON.stringify(list.slice(-50))); } catch { /* storage blocked: marks just won't persist */ }
+  document.dispatchEvent(new CustomEvent("cn-change"));
+}
+const awayOpen = (id) => awayGaps(id).find((g) => g.to == null) ?? null;
+function markAway(id) {
+  if (awayOpen(id)) return;
+  awaySave(id, [...awayGaps(id), { from: Date.now(), to: null }]);
+}
+function markBack(id) {
+  const list = awayGaps(id), gap = list.find((g) => g.to == null);
+  if (!gap) return null;
+  gap.to = Date.now();
+  awaySave(id, list);
+  return gap;
+}
+function clearAway(id) { try { localStorage.removeItem(awayKey(id)); } catch { /* ignore */ } document.dispatchEvent(new CustomEvent("cn-change")); }
+
+// Summarize the saved speech between two timestamps. Lines are saved a few seconds after they are said, so
+// the end is padded by 30 s to catch the last sentence of the gap.
+async function catchUpRange(id, from, to) {
+  const chunks = await dbBySession("chunks", id);
+  const part = chunks.filter((c) => c.ts >= from && c.ts <= to + 30000);
+  if (!part.length) return "No speech was saved between those times (was recording on, and the right time chosen?).";
+  return askGemini(catchupPrompt(transcriptText(part), fmtTime(from), fmtTime(to)));
+}
+async function catchUpGaps(id) {
+  const gaps = awayGaps(id).map((g) => ({ from: g.from, to: g.to ?? Date.now() })).filter((g) => g.to - g.from >= 5000);
+  if (!gaps.length) return "";
+  const out = [];
+  for (const g of gaps) out.push(`**Away ${fmtTime(g.from)}–${fmtTime(g.to)}**\n${await catchUpRange(id, g.from, g.to)}`);
+  return out.join("\n\n");
+}
+
 async function exportMarkdown(id) {
   const session = sessions.find((s) => s.id === id);
   if (!session) return;
@@ -1526,7 +1572,7 @@ window.cnApi = {
   langs: LANGS, get replyLang() { return replyLangId; }, setReplyLang,
   explain: explainVisually,
   files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX, ONLINE_MAX, storageUsage, get lastAddWasDevice() { return lastAddWasDevice; },
-  catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
+  catchUp: catchUpClass, catchUpRange, catchUpGaps, awayGaps, awayOpen, markAway, markBack, clearAway, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,
   async createFolder(name) {
     needFolders();
