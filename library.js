@@ -164,7 +164,17 @@ css.textContent = `
   .lm-more .lm-ic { width: 18px; height: 18px; }
   @media (hover: hover) { .lm-more:hover:not(:disabled) { background: var(--soft); filter: none; } .lm-ghead:hover, .lm-item:hover { background: var(--soft); } }
   .lm-class { display: flex; align-items: center; gap: 4px; padding: 8px 4px 8px 10px; margin: 1px 0; border-radius: 12px; cursor: pointer; border: 1px solid transparent; }
-  .lm-group .lm-class { margin-left: 18px; }
+  .lm-group .lm-class { margin-left: 0; }
+  .lm-kids { margin: 2px 0 8px 17px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+  .lm-class .lm-cic { flex: none; width: 30px; height: 30px; margin-right: 8px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .lm-class .lm-cic .lm-ic { width: 16px; height: 16px; }
+  .lm-class .lm-cic.rec { background: color-mix(in srgb, #d93025 16%, transparent); color: #d93025; }
+  .lm-class.lm-frow { min-height: 0; padding: 5px 8px; margin-top: 6px; border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 10px; }
+  .lm-class.lm-frow .lm-ctitle { font-weight: 600; font-size: .82rem; color: var(--muted); }
+  .lm-class.lm-frow[aria-current=true] { border-style: solid; }
+  .lm-none { padding: 8px 6px; font-size: .84rem; color: var(--muted); line-height: 1.4; }
+  .lm-none .lm-ic { width: 14px; height: 14px; vertical-align: -2px; color: var(--accent); }
+  .lm-label .lm-lcount { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--soft); font-size: .72rem; }
   .lm-class[aria-current=true] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
   .lm-class .lm-ctext { flex: 1; min-width: 0; }
   .lm-class .lm-ctitle { font-weight: 600; font-size: .94rem; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -488,7 +498,9 @@ function renderListBody() {
       onclick: () => toggleFolder(f.id), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(f.id); } } },
       icon("chev", "chev"), icon("folder", "fold"), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), startBtn, more);
     const group = h("div", { class: `lm-group${open ? " open" : ""}`, "data-folder": String(f.id) }, head,
-      open && !q && filesRow("Folder files", S.selFolder === f.id && S.sel == null, () => openFolderFiles(f.id), true), open && list.map(classRow));
+      open && h("div", { class: "lm-kids" },
+        list.length ? list.map(classRow) : h("div", { class: "lm-none" }, "No classes in this folder yet. Tap the ", icon("live"), " mic to start one, or drag a class here."),
+        !q && filesRow("Folder files", S.selFolder === f.id && S.sel == null, () => openFolderFiles(f.id), true)));
     wireDrop(group, f.id);
     body.append(group);
     shown++;
@@ -496,7 +508,7 @@ function renderListBody() {
   const loose = sessions.filter((s) => s.folderId == null || !folderIds.has(s.folderId)).filter(matches);
   if (loose.length || (!q && api.folders.length)) {
     const wrap = h("div", { class: "lm-group open", "data-folder": "none" },
-      api.folders.length ? h("div", { class: "lm-label" }, "Unfiled") : null, loose.map(classRow));
+      api.folders.length ? h("div", { class: "lm-label" }, "Unfiled", h("span", { class: "lm-lcount" }, String(loose.length))) : null, loose.map(classRow));
     wireDrop(wrap, null);
     body.append(wrap);
     shown += loose.length;
@@ -508,7 +520,7 @@ function renderListBody() {
 function filesRow(label, selected, onclick, inFolder) {
   const ic = icon("clip");
   ic.style.cssText = "width:16px;height:16px;color:var(--accent);flex:none;margin-right:4px";
-  const row = h("div", { class: "lm-class", role: "button", tabindex: "0", "aria-current": String(selected), onclick,
+  const row = h("div", { class: `lm-class lm-frow${inFolder ? " in" : ""}`, role: "button", tabindex: "0", "aria-current": String(selected), onclick,
     onkeydown: (e) => { if (e.key === "Enter") onclick(); } },
     ic, h("div", { class: "lm-ctext" }, h("div", { class: "lm-ctitle" }, label)));
   if (!inFolder) row.style.marginLeft = "0";
@@ -526,6 +538,7 @@ function classRow(s) {
     onclick: () => openClass(s.id), onkeydown: (e) => { if (e.key === "Enter") openClass(s.id); },
     ondragstart: (e) => { e.dataTransfer.setData("text/plain", String(s.id)); e.dataTransfer.effectAllowed = "move"; row.classList.add("dragging"); },
     ondragend: () => row.classList.remove("dragging") },
+    h("span", { class: `lm-cic${rec ? " rec" : ""}`, "aria-hidden": "true" }, icon("notes")),
     h("div", { class: "lm-ctext" },
       h("div", { class: "lm-ctitle" }, s.title),
       h("div", { class: "lm-cmeta" }, rec ? h("span", { class: "lm-rec" }, "Recording ") : null, meta)),
