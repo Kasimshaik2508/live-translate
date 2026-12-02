@@ -1069,11 +1069,11 @@ async function askAbout(ids, question) {
 // Every turn we send Gemini the class material + the whole conversation so far and ask for the NEXT tutor
 // message. Gemini remembers nothing between calls, so resending the conversation is how it "remembers".
 // turns = [{ role: "tutor" | "student", text }]. finish = true asks for the final score instead of a question.
-const COACH_RULES = `You are a friendly tutor having a spoken conversation with a student about ONE class. Use ONLY the class material below to decide what to ask and to judge the answers. Never invent facts that are not in it.
+const COACH_RULES = `You are a friendly tutor having a spoken conversation with a student about the class material below (one class, or several when the student chose a folder or all classes). Use ONLY the class material below to decide what to ask and to judge the answers. Never invent facts that are not in it.
 Style: plain spoken sentences, no markdown, no lists, no emojis, under 60 words. Ask exactly ONE question per turn. Start easy and get a little harder.
 After the student answers: say in one short sentence whether it was right, partly right or not right, and give the key fact if needed. Then ask the next question (or a quick follow-up if the answer was only partly right). If the student says they do not know, teach the answer briefly and move on.`;
-async function coachTurn(id, turns, { n = 1, total = 6, finish = false } = {}) {
-  const ctx = await classContext([id]);
+async function coachTurn(ids, turns, { n = 1, total = 6, finish = false } = {}) {
+  const ctx = await classContext(Array.isArray(ids) ? ids : [ids]); // the "search space": one class, a folder, or all classes
   if (!ctx.trim()) throw new Error("This class has no notes yet. Record some of it first, or press Update notes.");
   const talk = turns.map((t) => `${t.role === "tutor" ? "Tutor" : "Student"}: ${t.text}`).join("\n");
   const task = finish

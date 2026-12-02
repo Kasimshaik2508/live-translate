@@ -119,6 +119,8 @@ css.textContent = `
   .lm-ghead .lm-count { font-size: .78rem; color: var(--muted); }
   .lm-label { padding: 10px 10px 4px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .lm-startfolder { color: var(--accent) !important; }
+  .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
+  .lm-livebtn .lm-ic { width: 17px; height: 17px; }
   .lm-talk { width: min(560px, calc(100vw - 24px)); }
   .lm-tnote { margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
   .lm-tlog { height: min(46vh, 380px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
@@ -670,13 +672,15 @@ function renderChat() {
 
   const ta = h("textarea", { rows: "1", placeholder: "Ask about this class, or anything related…", "aria-label": "Ask a question", id: "lmAsk" });
   const sendBtn = h("button", { type: "submit", class: "lm-send", "aria-label": "Send" }, icon("send"));
+  const liveBtn = h("button", { type: "button", class: "lm-livebtn", "aria-label": "Talk it through (voice conversation)", title: "Talk it through: a spoken Q&A about what is selected in Searching",
+    onclick: () => talkItThrough(s) }, icon("live"), h("span", {}, "Talk"));
   const scope = h("select", { "aria-label": "What to search", id: "lmScope", onchange: (e) => { S.scope = e.target.value; } });
   fillScope(scope, s);
   const attach = h("button", { type: "button", class: "lm-attach", "aria-label": "Attach files to this class", title: "Attach photos, PDFs, slides or videos",
     onclick: () => { pickFor = { sessionId: s.id }; picker.click(); } }, icon("plus"));
   const form = h("form", { class: "lm-cbox", onsubmit: (e) => { e.preventDefault(); const t = ta.value.trim(); if (t) { ta.value = ""; grow(); send(t); } } },
     h("div", { class: "lm-pending", id: "lmPending" }), ta,
-    h("div", { class: "lm-crow" }, attach, scope, h("span", { class: "lm-sp" }), sendBtn));
+    h("div", { class: "lm-crow" }, attach, scope, h("span", { class: "lm-sp" }), liveBtn, sendBtn));
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 144)}px`; };
   ta.addEventListener("input", grow);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
@@ -934,8 +938,15 @@ async function send(text, quick = null) {
 // Both are browser features, so no extra server or key is needed; where they are missing the chat still works.
 const TALK_TOTAL = 6;
 const TALK_LANGS = [["en-IN", "English"], ["hi-IN", "Hindi"], ["te-IN", "Telugu"], ["ta-IN", "Tamil"]];
+const scopeIds = (s) => {
+  const api = A();
+  return S.scope === "all" ? api.sessions.map((x) => x.id)
+    : S.scope === "folder" && s.folderId != null ? api.sessions.filter((x) => x.folderId === s.folderId).map((x) => x.id) : [s.id];
+};
 async function talkItThrough(s) {
   const api = A();
+  const ids = scopeIds(s); // the search space chosen under the message box
+  const spaceName = S.scope === "all" ? `all your classes (${ids.length})` : S.scope === "folder" && s.folderId != null ? `the folder "${api.folders.find((f) => f.id === s.folderId)?.name}"` : s.title;
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   await dialog((dlg, finish) => {
     dlg.classList.add("lm-talk");
@@ -963,7 +974,7 @@ async function talkItThrough(s) {
     async function tutorTurn() {
       lock(true); status.textContent = "Thinking…";
       try {
-        const text = await api.coach(s.id, turns, { n: asked + 1, total: TALK_TOTAL });
+        const text = await api.coach(ids, turns, { n: asked + 1, total: TALK_TOTAL });
         turns.push({ role: "tutor", text }); asked++;
         add("tutor", text); say(text);
         status.textContent = `Question ${asked} of ${TALK_TOTAL}`;
@@ -974,7 +985,7 @@ async function talkItThrough(s) {
       stopListening(); speechSynthesis?.cancel();
       over = true; lock(true); status.textContent = "Marking your answers…";
       try {
-        const text = await api.coach(s.id, turns, { finish: true });
+        const text = await api.coach(ids, turns, { finish: true });
         add("result", text, true); status.textContent = "Done. This result is also saved in the class chat.";
         const msgs = loadChat(s.id);
         msgs.push({ role: "assistant", text: `**Talk it through result**\n${text}` });
@@ -1008,8 +1019,8 @@ async function talkItThrough(s) {
       wrapUp();
     } }, "End and score");
     dlg.append(
-      h("h3", {}, `Talk it through: ${s.title}`),
-      h("p", { class: "lm-tnote" }, `Gemini asks you ${TALK_TOTAL} questions about this class, one at a time, and gives you a score at the end.`),
+      h("h3", {}, `Talk it through: ${spaceName}`),
+      h("p", { class: "lm-tnote" }, `Gemini asks you ${TALK_TOTAL} questions about ${ids.length > 1 ? "this material" : "this class"}, one at a time, and gives you a score at the end.`),
       log, status,
       h("form", { class: "lm-tform", onsubmit: (e) => { e.preventDefault(); answer(input.value); } }, mic, input, sendBtn),
       h("div", { class: "lm-trow" },
