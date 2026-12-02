@@ -141,6 +141,11 @@ css.textContent = `
   .lm-rkind { padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; text-transform: capitalize; }
   .lm-rdue { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, #d93025 14%, transparent); color: #d93025; font-weight: 700; }
   .lm-racts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .lm-fmeta .lm-dev { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--soft); font-size: .7rem; font-weight: 700; }
+  .lm-meter { margin-top: 8px; display: grid; gap: 5px; }
+  .lm-bar { display: block; height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+  .lm-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .lm-bar.warn i { background: #d93025; }
   .lm-livebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
   .lm-livebtn .lm-ic { width: 17px; height: 17px; }
   .lm-vis { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -409,7 +414,7 @@ const nav = h("nav", { id: "lmNav", "aria-label": "Main" },
   h("div", { class: "lm-logo" }, h("img", { src: "icons/icon-192.png", alt: "" }), h("b", {}, "Live Translate")),
   ...Object.entries(PAGES).map(([key, p]) => h("button", { type: "button", class: "lm-item", "data-page": key, onclick: () => setPage(key) },
     icon(key), h("span", {}, p.label, h("small", {}, p.sub)), key === "reminders" ? h("span", { class: "lm-badge", id: "lmRemBadge", hidden: true }) : null)),
-  h("div", { class: "lm-foot" }, "Notes follow your account on every device."));
+  h("div", { class: "lm-foot", id: "lmFoot" }, h("span", {}, "Notes follow your account on every device."), h("div", { class: "lm-meter", id: "lmMeter", hidden: true })));
 document.body.prepend(nav);
 
 function setPage(page, { remember = true } = {}) {
@@ -833,13 +838,14 @@ async function uploadFiles(target, list) {
   const key = targetKey(target);
   const box = $("#lmFiles");
   const hint = box?.querySelector(".lm-fhint");
-  let done = 0;
+  let done = 0, deviceOnly = 0;
   for (const [i, file] of list.entries()) {
     if (hint) hint.textContent = `Uploading ${i + 1} of ${list.length}: ${file.name}…`;
     else toast(`Uploading ${i + 1} of ${list.length}: ${file.name}…`, 20000);
-    try { (S.recent[key] ??= []).push(await A().addFile(target, file)); done++; } catch (err) { fail(err); }
+    try { const id = await A().addFile(target, file); (S.recent[key] ??= []).push(id); done++; if (A().lastAddWasDevice) deviceOnly++; } catch (err) { fail(err); }
   }
-  if (done) toast(`Added ${done} file${done === 1 ? "" : "s"}.`);
+  if (done) toast(`Added ${done} file${done === 1 ? "" : "s"}.${deviceOnly ? ` ${deviceOnly === 1 ? "One was" : `${deviceOnly} were`} kept on this device only (videos, slides and files over 10 MB do not go online).` : ""}`, deviceOnly ? 8000 : 4200);
+  lastMeter = 0; updateMeter();
   if (key === targetKey(currentTarget() ?? { sessionId: -1 })) { renderFiles(target); renderPending(); }
   if (done && target.sessionId != null) offerNotesFromFiles(target.sessionId, S.recent[key] ?? []);
 }
@@ -889,7 +895,7 @@ async function renderFiles(target) {
   const hint = box.querySelector(".lm-fhint");
   if (!list.length) {
     hint.textContent = target.sessionId != null
-      ? "Add photos, PDFs, slides or videos for this class. Drop them here or press Add files. PDFs and photos are also read when you ask a question."
+      ? "Add photos, PDFs, slides or videos for this class. Drop them here or press Add files. PDFs and photos are also read when you ask a question. Videos, slides and files over 10 MB stay on this device only."
       : target.folderId != null
         ? "Files here are shared by every class in this folder, and PDFs and photos are read when you ask about any of those classes."
         : "General files that do not belong to any class or folder. Drop them here or press Add files.";
@@ -907,7 +913,7 @@ async function renderFiles(target) {
         { label: "Remove", danger: true, run: () => removeFileUi(target, f) },
       ]); } }, icon("more"));
     return h("div", { class: "lm-file", role: "button", tabindex: "0", onclick: () => openFile(f), onkeydown: (e) => { if (e.key === "Enter") openFile(f); } },
-      thumb, h("div", { class: "lm-ftext" }, h("div", { class: "lm-fname" }, f.name), h("div", { class: "lm-fmeta" }, fmtSize(f.size))), more);
+      thumb, h("div", { class: "lm-ftext" }, h("div", { class: "lm-fname" }, f.name), h("div", { class: "lm-fmeta" }, fmtSize(f.size), f.local ? h("span", { class: "lm-dev", title: "Kept on this device only, so it does not use your online storage" }, "This device only") : null)), more);
   })));
 }
 
@@ -1226,7 +1232,26 @@ async function addReminderByHand() {
   if (!title) return;
   try { await A().addReminder({ title, detail: "", kind: "other" }); toast("Reminder added."); } catch (err) { fail(err); }
 }
-document.addEventListener("cn-change", () => { updateRemBadge(); if (S.page === "reminders") renderReminders(); });
+// The footer says where notes really are: online (same on every device you sign in on), or only on this device.
+let lastMeter = 0;
+async function updateMeter() {
+  const el = $("#lmMeter"), api = A(); if (!el || !api) return;
+  if (Date.now() - lastMeter < 60000) return;
+  lastMeter = Date.now();
+  const u = await api.storageUsage();
+  if (!u) { el.hidden = true; return; }
+  const pct = Math.min(100, Math.round(u.used / u.quota * 100));
+  el.hidden = false;
+  el.replaceChildren(h("span", {}, `Online files: ${fmtSize(u.used)} of ${fmtSize(u.quota)} used`),
+    h("span", { class: `lm-bar${pct >= 80 ? " warn" : ""}` }, h("i", { style: `width:${Math.max(pct, u.used ? 2 : 0)}%` })));
+}
+function updateFoot() {
+  const api = A(), foot = $("#lmFoot"); if (!api || !foot) return;
+  foot.firstChild.textContent = api.where !== "your online account" ? "Not signed in to an online account: notes are saved on this device only."
+    : api.ready ? "Signed in: your notes are saved online and appear on every device you sign in on."
+      : "Sign in (Settings) to save notes online. Until then they stay on this device.";
+}
+document.addEventListener("cn-change", () => { updateFoot(); updateMeter(); updateRemBadge(); if (S.page === "reminders") renderReminders(); });
 // A reminder picked up while a class is running: tell the person right away.
 document.addEventListener("cn-reminder", (e) => {
   const t = e.detail?.titles ?? [];

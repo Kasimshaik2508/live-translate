@@ -58,7 +58,7 @@ let dbPromise = null;
 function openLocalDb() {
   dbPromise ??= new Promise((resolve, reject) => {
     // Version 2 adds the "folders" store. Upgrading keeps every existing class, line and note.
-    const open = indexedDB.open("class-notes", 4);
+    const open = indexedDB.open("class-notes", 5);
     open.onupgradeneeded = () => {
       const db = open.result;
       const has = (n) => db.objectStoreNames.contains(n);
@@ -70,6 +70,9 @@ function openLocalDb() {
       if (!has("files")) db.createObjectStore("files", { keyPath: "id", autoIncrement: true }).createIndex("bySession", "sessionId");
       // Version 4: reminders the teacher gives in class (homework, "revisit this", "research that").
       if (!has("reminders")) db.createObjectStore("reminders", { keyPath: "id", autoIncrement: true }).createIndex("bySession", "sessionId");
+      // Version 5: "device files". While signed in, big files (videos, slides) and anything over the online size cap are
+      // kept here, on this device only, so they never use up the online storage.
+      if (!has("devfiles")) db.createObjectStore("devfiles", { keyPath: "id" }).createIndex("bySession", "sessionId");
     };
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
@@ -106,8 +109,8 @@ const local = {
   // Delete one class AND everything that belongs to it in a single transaction: all or nothing.
   async deleteSession(id) {
     const db = await openLocalDb();
-    const tx = db.transaction(["sessions", "chunks", "notes", "files", "reminders"], "readwrite");
-    for (const name of ["chunks", "notes", "files", "reminders"]) {
+    const tx = db.transaction(["sessions", "chunks", "notes", "files", "reminders", "devfiles"], "readwrite");
+    for (const name of ["chunks", "notes", "files", "reminders", "devfiles"]) {
       const s = tx.objectStore(name);
       const keys = await asPromise(s.index("bySession").getAllKeys(id));
       for (const key of keys) s.delete(key);
@@ -995,12 +998,21 @@ async function resumeClass(session) {
 // bucket (each person can only reach their own folder: <user id>/<class id>/...) and a row in class_files
 // remembers the name, type and size. On this device they are kept inside IndexedDB.
 const BUCKET = "class-files";
-const FILE_MAX = 50 * 1024 * 1024; // 50 MB each (also the bucket's limit)
+// Where a file goes (decided in addFile):
+//   - photos are shrunk first (longest side 1600 px), which usually makes them 5-10 times smaller;
+//   - photos and PDFs up to ONLINE_MAX go online (they sync to every device, and Gemini can read them);
+//   - everything else (videos, slides, big PDFs) is kept on THIS device only, so it never fills the online storage.
+const ONLINE_MAX = 10 * 1024 * 1024;       // online files: 10 MB each
+const ONLINE_QUOTA = 1024 * 1024 * 1024;   // the free Supabase plan: 1 GB of file storage in total
+const FILE_MAX = 300 * 1024 * 1024;        // the biggest file we accept at all (kept on this device)
 const AI_FILE_MAX_TOTAL = 12 * 1024 * 1024, AI_FILE_COUNT = 4;
 
 // A file belongs to ONE place: a class ({sessionId}), a folder ({folderId}) shared by every class in it,
 // or neither ({} = "General files", for things that belong to no class).
-const filesOf = (sessionId) => dbBySession("files", sessionId);
+// While signed in, a place can hold online files (from the database) AND device files (from "devfiles").
+const devFilesAt = async (target) => (await local.all("devfiles")).filter((f) => target.sessionId != null ? f.sessionId === target.sessionId
+  : f.sessionId == null && (target.folderId != null ? f.folderId === target.folderId : f.folderId == null));
+const filesOf = async (sessionId) => [...await dbBySession("files", sessionId), ...(store === cloud ? await devFilesAt({ sessionId }) : [])];
 async function filesIn(target) {
   if (target.sessionId != null) return filesOf(target.sessionId);
   if (store === local) {
@@ -1010,17 +1022,53 @@ async function filesIn(target) {
   q = target.folderId != null ? q.eq("folder_id", target.folderId) : q.is("session_id", null).is("folder_id", null);
   const { data, error } = await q;
   if (error) throw error;
-  return data.map((r) => fromRow("files", r));
+  return [...data.map((r) => fromRow("files", r)), ...await devFilesAt(target)];
 }
 
+// Shrink a photo before it is stored: longest side 1600 px, JPEG. Skipped for GIF/SVG and when it would not get smaller.
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 300 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch { return file; } // could not decode (a weird format): keep the original
+}
+
+// How much online file space is used (the sum of the sizes listed in class_files), for the meter.
+async function storageUsage() {
+  if (store !== cloud) return null;
+  try {
+    const rows = await pageAll((a, b) => sb.from(TABLES.files).select("size").order("id").range(a, b));
+    return { used: rows.reduce((n, r) => n + (Number(r.size) || 0), 0), quota: ONLINE_QUOTA };
+  } catch { return null; }
+}
+
+let lastAddWasDevice = false; // true when the file just added was kept on this device only (library.js tells the person)
 async function addFile(target, file) {
+  lastAddWasDevice = false;
   if (typeof target === "number") target = { sessionId: target }; // a plain number means "this class"
-  if (file.size > FILE_MAX) throw new Error(`"${file.name}" is bigger than 50 MB.`);
+  if (file.size > FILE_MAX) throw new Error(`"${file.name}" is bigger than 300 MB.`);
+  file = await shrinkImage(file);
   const row = { name: file.name, mime: file.type || "application/octet-stream", size: file.size };
   if (target.sessionId != null) row.sessionId = target.sessionId;
   else if (target.folderId != null) row.folderId = target.folderId;
   const place = target.sessionId != null ? `c${target.sessionId}` : target.folderId != null ? `f${target.folderId}` : "general";
   if (store === local) return dbAdd("files", { ...row, blob: file, ts: Date.now() });
+  // Signed in: only photos and PDFs up to ONLINE_MAX go online. The rest stays on this device (no online space used).
+  if (!READABLE.test(row.mime) || file.size > ONLINE_MAX) {
+    const id = Date.now() * 1000 + Math.floor(Math.random() * 1000); // a big number, so it never clashes with an online id
+    const dev = { ...row, id, blob: file, ts: Date.now(), local: true };
+    await local.add("devfiles", dev);
+    lastAddWasDevice = true;
+    return id;
+  }
   const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
   const path = `${activeUserId}/${place}/${crypto.randomUUID()}-${safe}`;
   const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: row.mime, upsert: false });
@@ -1030,20 +1078,21 @@ async function addFile(target, file) {
 }
 
 async function fileUrl(f, { download = false } = {}) {
-  if (store === local) return URL.createObjectURL(f.blob);
+  if (store === local || f.local) return URL.createObjectURL(f.blob);
   const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(f.path, 3600, download ? { download: f.name } : undefined);
   if (error) throw error;
   return data.signedUrl;
 }
 
 async function fileBlob(f) {
-  if (store === local) return f.blob;
+  if (store === local || f.local) return f.blob;
   const { data, error } = await sb.storage.from(BUCKET).download(f.path);
   if (error) throw error;
   return data;
 }
 
 async function removeFile(f) {
+  if (f.local) { await local.del("devfiles", f.id); return; }
   if (store === cloud) {
     const { error } = await sb.storage.from(BUCKET).remove([f.path]);
     if (error) throw error;
@@ -1053,6 +1102,7 @@ async function removeFile(f) {
 
 async function removeStoredFiles(sessionId) {
   if (store !== cloud) return; // the device database deletes them together with the class
+  try { for (const f of await devFilesAt({ sessionId })) await local.del("devfiles", f.id); } catch { /* none */ }
   try {
     const paths = (await filesOf(sessionId)).map((f) => f.path).filter(Boolean);
     if (paths.length) await sb.storage.from(BUCKET).remove(paths);
@@ -1063,8 +1113,9 @@ async function removeFolderFiles(folderId) {
   try {
     const list = await filesIn({ folderId });
     if (store === cloud) {
-      const paths = list.map((f) => f.path).filter(Boolean);
+      const paths = list.filter((f) => !f.local).map((f) => f.path).filter(Boolean);
       if (paths.length) await sb.storage.from(BUCKET).remove(paths);
+      for (const f of list.filter((x) => x.local)) await local.del("devfiles", f.id);
     } else for (const f of list) await dbDel("files", f.id);
   } catch { /* files not set up: nothing to remove */ }
 }
@@ -1249,7 +1300,7 @@ window.cnApi = {
   ask: askAbout,
   coach: coachTurn,
   explain: explainVisually,
-  files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX,
+  files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX, ONLINE_MAX, storageUsage, get lastAddWasDevice() { return lastAddWasDevice; },
   catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,
   async createFolder(name) {
