@@ -119,6 +119,21 @@ css.textContent = `
   .lm-ghead .lm-count { font-size: .78rem; color: var(--muted); }
   .lm-label { padding: 10px 10px 4px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .lm-startfolder { color: var(--accent) !important; }
+  .lm-talk { width: min(560px, calc(100vw - 24px)); }
+  .lm-tnote { margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
+  .lm-tlog { height: min(46vh, 380px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
+  .lm-tmsg { max-width: 88%; padding: 9px 13px; border-radius: 14px; line-height: 1.45; background: var(--panel); border: 1px solid var(--line, rgba(128,128,128,.25)); }
+  .lm-tmsg.student { align-self: flex-end; background: var(--accent); color: #fff; border-color: transparent; }
+  .lm-tmsg.result { max-width: 100%; }
+  .lm-tstat { min-height: 1.3em; margin: 8px 0; color: var(--muted); font-size: .88rem; }
+  .lm-tform { display: flex; gap: 8px; align-items: center; }
+  .lm-tform input { flex: 1; min-width: 0; }
+  .lm-tmic { flex: none; width: 42px; height: 42px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); }
+  .lm-tmic.on { background: #d93025; color: #fff; border-color: #d93025; animation: lmPulse 1.2s infinite; }
+  .lm-tmic .lm-ic { width: 20px; height: 20px; }
+  @keyframes lmPulse { 50% { box-shadow: 0 0 0 7px rgba(217,48,37,.2); } }
+  .lm-trow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; font-size: .88rem; }
+  .lm-trow .lm-sp { flex: 1; }
   .lm-more { min-height: 32px; width: 32px; padding: 0; border-radius: 10px; background: transparent; color: var(--muted); flex: none; }
   .lm-more .lm-ic { width: 18px; height: 18px; }
   @media (hover: hover) { .lm-more:hover:not(:disabled) { background: var(--soft); filter: none; } .lm-ghead:hover, .lm-item:hover { background: var(--soft); } }
@@ -649,7 +664,7 @@ function renderChat() {
   const summary = h("div", { class: `lm-summary${S.expanded ? " open" : ""}`, id: "lmSummary" });
   const msgs = h("div", { class: "lm-msgs", id: "lmMsgs" });
   const chips = h("div", { class: "lm-chips", id: "lmChips" }, ...QUICK.map((c) =>
-    h("button", { type: "button", class: "lm-chip", onclick: () => send(c.label, c), title: c.hint }, icon("spark"), c.label)));
+    h("button", { type: "button", class: "lm-chip", onclick: () => (c.special === "talk" ? talkItThrough(s) : send(c.label, c)), title: c.hint }, icon("spark"), c.label)));
   const files = h("div", { class: "lm-files", id: "lmFiles" });
   col.append(h("div", { class: "lm-scroll", id: "lmScroll" }, h("div", { class: "lm-inner" }, summary, files, chips, msgs)));
 
@@ -873,6 +888,7 @@ const QUICK = [
   { label: "Key points", hint: "What to remember", prompt: "List the key points, definitions and any formulas or dates I should remember from this class." },
   { label: "Quiz me", hint: "Practice questions", prompt: "Quiz me on this class. Ask ONE question now and wait for my answer. After I answer, tell me if I was right, explain briefly, then ask the next question. In the 'Beyond the class' part just leave a short hint, not the answer." },
   { label: "What did I miss", hint: "The last 15 minutes", special: "catchup" },
+  { label: "Talk it through", hint: "A spoken Q&A with a score at the end", special: "talk" },
 ];
 
 async function send(text, quick = null) {
@@ -909,6 +925,101 @@ async function send(text, quick = null) {
   if (S.sel === id) renderMsgs();
 }
 
+
+
+// ---------- Talk it through ----------
+// A tutor conversation about one class. Gemini asks one question at a time, reacts to the answer, and after
+// TALK_TOTAL questions (or when you press "End and score") gives a score and what to revise. The question text
+// is read aloud with the browser's speech synthesis, and answers can be spoken (SpeechRecognition) or typed.
+// Both are browser features, so no extra server or key is needed; where they are missing the chat still works.
+const TALK_TOTAL = 6;
+const TALK_LANGS = [["en-IN", "English"], ["hi-IN", "Hindi"], ["te-IN", "Telugu"], ["ta-IN", "Tamil"]];
+async function talkItThrough(s) {
+  const api = A();
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  await dialog((dlg, finish) => {
+    dlg.classList.add("lm-talk");
+    const turns = [];
+    let asked = 0, busy = false, over = false, listening = null, speakOn = store.get("lm_talk_speak", true);
+    const log = h("div", { class: "lm-tlog", "aria-live": "polite" });
+    const status = h("p", { class: "lm-tstat" });
+    const input = h("input", { type: "text", placeholder: "Type your answer, or press the mic and speak…", "aria-label": "Your answer" });
+    const lang = h("select", { "aria-label": "Speaking language", onchange: () => store.set("lm_talk_lang", lang.value) },
+      ...TALK_LANGS.map(([v, n]) => h("option", { value: v }, n)));
+    lang.value = store.get("lm_talk_lang", "en-IN");
+    const speakBox = h("input", { type: "checkbox", checked: speakOn, onchange: () => { speakOn = speakBox.checked; store.set("lm_talk_speak", speakOn); if (!speakOn) speechSynthesis?.cancel(); } });
+    const say = (text) => {
+      if (!speakOn || !("speechSynthesis" in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace(/[*_#`]/g, ""));
+      u.lang = lang.value; speechSynthesis.speak(u);
+    };
+    const add = (who, text, md) => {
+      const b = h("div", { class: `lm-tmsg ${who}` }, md ? h("div", { html: api.renderMarkdown(text) }) : text);
+      log.append(b); log.scrollTop = log.scrollHeight;
+    };
+    const lock = (on) => { busy = on; input.disabled = on || over; mic.disabled = on || over || !Rec; endBtn.disabled = on; sendBtn.disabled = on || over; };
+    const stopListening = () => { try { listening?.stop(); } catch { /* already stopped */ } listening = null; mic.classList.remove("on"); };
+    async function tutorTurn() {
+      lock(true); status.textContent = "Thinking…";
+      try {
+        const text = await api.coach(s.id, turns, { n: asked + 1, total: TALK_TOTAL });
+        turns.push({ role: "tutor", text }); asked++;
+        add("tutor", text); say(text);
+        status.textContent = `Question ${asked} of ${TALK_TOTAL}`;
+      } catch (err) { status.textContent = api.friendly(err); if (!turns.length) over = true; }
+      lock(false); if (!over) input.focus();
+    }
+    async function wrapUp() {
+      stopListening(); speechSynthesis?.cancel();
+      over = true; lock(true); status.textContent = "Marking your answers…";
+      try {
+        const text = await api.coach(s.id, turns, { finish: true });
+        add("result", text, true); status.textContent = "Done. This result is also saved in the class chat.";
+        const msgs = loadChat(s.id);
+        msgs.push({ role: "assistant", text: `**Talk it through result**\n${text}` });
+        saveChat(s.id, msgs);
+        say(text.split("\n")[0]);
+      } catch (err) { status.textContent = api.friendly(err); }
+      lock(true); endBtn.textContent = "Close"; endBtn.disabled = false;
+    }
+    async function answer(text) {
+      text = text.trim(); if (!text || busy || over) return;
+      stopListening(); input.value = "";
+      turns.push({ role: "student", text }); add("student", text);
+      if (asked >= TALK_TOTAL) await wrapUp(); else await tutorTurn();
+    }
+    const sendBtn = h("button", { type: "submit", class: "lm-send", "aria-label": "Send answer" }, icon("send"));
+    const mic = h("button", { type: "button", class: "lm-tmic", "aria-label": "Speak your answer", title: Rec ? "Speak your answer" : "Speaking is not supported in this browser",
+      onclick: () => {
+        if (listening) { stopListening(); return; }
+        speechSynthesis?.cancel();
+        const r = new Rec(); r.lang = lang.value; r.interimResults = true; r.continuous = false;
+        r.onresult = (e) => { input.value = [...e.results].map((x) => x[0].transcript).join(" "); };
+        r.onerror = (e) => { status.textContent = e.error === "not-allowed" ? "Microphone permission is blocked for this site." : "Speaking did not work in this browser. Type your answer instead."; stopListening(); };
+        r.onend = () => { const t = input.value; stopListening(); if (t.trim()) answer(t); };
+        listening = r; mic.classList.add("on"); status.textContent = "Listening… speak your answer";
+        try { r.start(); } catch { stopListening(); }
+      } }, icon("live"));
+    if (!Rec) mic.disabled = true;
+    const endBtn = h("button", { type: "button", class: "secondary", onclick: () => {
+      if (over) return finish(null);
+      if (!turns.some((t) => t.role === "student")) return finish(null);
+      wrapUp();
+    } }, "End and score");
+    dlg.append(
+      h("h3", {}, `Talk it through: ${s.title}`),
+      h("p", { class: "lm-tnote" }, `Gemini asks you ${TALK_TOTAL} questions about this class, one at a time, and gives you a score at the end.`),
+      log, status,
+      h("form", { class: "lm-tform", onsubmit: (e) => { e.preventDefault(); answer(input.value); } }, mic, input, sendBtn),
+      h("div", { class: "lm-trow" },
+        h("label", {}, speakBox, " Read questions aloud"), h("label", {}, "Speak in ", lang),
+        h("span", { class: "lm-sp" }), endBtn, h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Close")));
+    dlg.addEventListener("close", () => { stopListening(); speechSynthesis?.cancel(); });
+    tutorTurn();
+  });
+  if (S.sel === s.id) renderMsgs(); // show the saved result in the chat
+}
 
 // ---------- a folder's (or "General") files page ----------
 // A folder's files are shared by all classes in it; "General files" belong to no class at all.

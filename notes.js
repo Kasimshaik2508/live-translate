@@ -1065,6 +1065,25 @@ async function askAbout(ids, question) {
   return { text: await askGeminiWithFiles(prompt, used), files: used.map((f) => f.name) };
 }
 
+// ---------- "Talk it through": a spoken-style tutor conversation about one class ----------
+// Every turn we send Gemini the class material + the whole conversation so far and ask for the NEXT tutor
+// message. Gemini remembers nothing between calls, so resending the conversation is how it "remembers".
+// turns = [{ role: "tutor" | "student", text }]. finish = true asks for the final score instead of a question.
+const COACH_RULES = `You are a friendly tutor having a spoken conversation with a student about ONE class. Use ONLY the class material below to decide what to ask and to judge the answers. Never invent facts that are not in it.
+Style: plain spoken sentences, no markdown, no lists, no emojis, under 60 words. Ask exactly ONE question per turn. Start easy and get a little harder.
+After the student answers: say in one short sentence whether it was right, partly right or not right, and give the key fact if needed. Then ask the next question (or a quick follow-up if the answer was only partly right). If the student says they do not know, teach the answer briefly and move on.`;
+async function coachTurn(id, turns, { n = 1, total = 6, finish = false } = {}) {
+  const ctx = await classContext([id]);
+  if (!ctx.trim()) throw new Error("This class has no notes yet. Record some of it first, or press Update notes.");
+  const talk = turns.map((t) => `${t.role === "tutor" ? "Tutor" : "Student"}: ${t.text}`).join("\n");
+  const task = finish
+    ? `The conversation is over. Write the wrap-up in markdown with exactly these parts: a first line "**Score: X/10**" based only on the questions the student answered; "**What you got right**" with short bullets; "**Revise these**" with short bullets naming specific topics from the class; and one encouraging closing line. Be honest, not generous.`
+    : turns.length
+      ? `Write the tutor's next message. This is question ${n} of ${total}.`
+      : `Greet the student in one short sentence, then ask question 1 of ${total}.`;
+  return askGemini(`${COACH_RULES}\n\n=== CLASS MATERIAL ===\n${ctx}\n\n=== CONVERSATION SO FAR ===\n${talk || "(not started)"}\n\n${task}`);
+}
+
 // =====================================================================================
 // THE API FOR THE CLASS NOTES PAGE (library.js)
 // library.js draws the sidebar page (folders, class list, chat). It never touches the database or Gemini
@@ -1132,6 +1151,7 @@ window.cnApi = {
   startInFolder,
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
+  coach: coachTurn,
   files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX,
   catchUp: catchUpClass, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,
