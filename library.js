@@ -123,6 +123,21 @@ css.textContent = `
   .lm-ghead .lm-count { font-size: .78rem; color: var(--muted); }
   .lm-label { padding: 10px 10px 4px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .lm-startfolder { color: var(--accent) !important; }
+  .lm-navtoggle { margin-left: auto; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 10px; display: grid; place-items: center; background: transparent; color: var(--muted); border: 1px solid var(--line, rgba(128,128,128,.3)); }
+  .lm-navtoggle .lm-ic { width: 16px; height: 16px; transform: rotate(180deg); transition: transform .2s; }
+  body.nav-collapsed .lm-navtoggle .lm-ic { transform: none; }
+  @media (max-width: 899px) { .lm-navtoggle { display: none; } }
+  @media (min-width: 900px) {
+    body { transition: padding-left .2s; }
+    body.nav-collapsed { --nav-w: 76px; }
+    #lmNav { transition: width .2s; overflow: hidden; }
+    body.nav-collapsed #lmNav { padding-left: 10px; padding-right: 10px; }
+    body.nav-collapsed #lmNav .lm-logo { flex-direction: column; gap: 10px; padding: 4px 0 14px; }
+    body.nav-collapsed #lmNav .lm-logo b, body.nav-collapsed #lmNav .lm-lbl, body.nav-collapsed #lmNav .lm-foot { display: none; }
+    body.nav-collapsed #lmNav .lm-item { justify-content: center; padding-left: 0; padding-right: 0; }
+    body.nav-collapsed #lmNav .lm-badge { position: absolute; top: 4px; right: 6px; margin: 0; min-width: 18px; height: 18px; font-size: .68rem; }
+    body.nav-collapsed #lmNav .lm-item.rec::after { top: 8px; right: 10px; }
+  }
   #lmNav .lm-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; font-weight: 700; display: grid; place-items: center; }
   #lmNav .lm-badge[hidden] { display: none; }
   @media (max-width: 899px) { #lmNav .lm-badge { position: absolute; top: 4px; right: calc(50% - 26px); margin: 0; } }
@@ -411,11 +426,23 @@ const PAGES = {
   reminders: { label: "Reminders", sub: "Homework and things to revisit", title: "Reminders" },
 };
 const nav = h("nav", { id: "lmNav", "aria-label": "Main" },
-  h("div", { class: "lm-logo" }, h("img", { src: "icons/icon-192.png", alt: "" }), h("b", {}, "Live Translate")),
-  ...Object.entries(PAGES).map(([key, p]) => h("button", { type: "button", class: "lm-item", "data-page": key, onclick: () => setPage(key) },
-    icon(key), h("span", {}, p.label, h("small", {}, p.sub)), key === "reminders" ? h("span", { class: "lm-badge", id: "lmRemBadge", hidden: true }) : null)),
+  h("div", { class: "lm-logo" }, h("img", { src: "icons/icon-192.png", alt: "" }), h("b", {}, "ClassEcho"), h("button", { type: "button", class: "lm-navtoggle", id: "lmNavToggle", "aria-label": "Collapse sidebar", "aria-expanded": "true", title: "Collapse sidebar" }, icon("chev"))),
+  ...Object.entries(PAGES).map(([key, p]) => h("button", { type: "button", class: "lm-item", "data-page": key, title: p.label, onclick: () => setPage(key) },
+    icon(key), h("span", { class: "lm-lbl" }, p.label, h("small", {}, p.sub)), key === "reminders" ? h("span", { class: "lm-badge", id: "lmRemBadge", hidden: true }) : null)),
   h("div", { class: "lm-foot", id: "lmFoot" }, h("span", {}, "Notes follow your account on every device."), h("div", { class: "lm-meter", id: "lmMeter", hidden: true })));
 document.body.prepend(nav);
+
+// Collapse / expand the sidebar (computers only). Collapsed = just the icons; the choice is remembered.
+function setNavCollapsed(on, { remember = true } = {}) {
+  document.body.classList.toggle("nav-collapsed", on);
+  const t = $("#lmNavToggle");
+  t.setAttribute("aria-expanded", String(!on));
+  t.setAttribute("aria-label", on ? "Expand sidebar" : "Collapse sidebar");
+  t.title = on ? "Expand sidebar" : "Collapse sidebar";
+  if (remember) store.set("lm_nav_collapsed", on);
+}
+$("#lmNavToggle").addEventListener("click", () => setNavCollapsed(!document.body.classList.contains("nav-collapsed")));
+setNavCollapsed(store.get("lm_nav_collapsed", false) === true, { remember: false });
 
 function setPage(page, { remember = true } = {}) {
   closeMenu();
@@ -426,9 +453,9 @@ function setPage(page, { remember = true } = {}) {
     if (b.dataset.page === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   const head = $("header h1"), sub = $("header .brand small");
-  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : "Live Translate";
+  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : "ClassEcho";
   if (sub) sub.textContent = page === "notes" ? "Your classes, folders and questions" : page === "reminders" ? "Homework and things to revisit, picked up from your classes" : PAGES.live.subtitle;
-  document.title = page === "notes" ? "Class notes · Live Translate" : page === "reminders" ? "Reminders · Live Translate" : "Live Translate";
+  document.title = page === "notes" ? "Class notes · ClassEcho" : page === "reminders" ? "Reminders · ClassEcho" : "ClassEcho";
   if (page === "notes") renderAll();
   if (page === "reminders") renderReminders();
   scrollTo({ top: 0 });

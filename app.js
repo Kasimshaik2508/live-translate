@@ -417,7 +417,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   $("installHint").innerHTML = "Use this like an app: ";
   const btn = document.createElement("button");
   btn.className = "small";
-  btn.textContent = "Install Live Translate";
+  btn.textContent = "Install ClassEcho";
   btn.onclick = async () => { installPrompt.prompt(); await installPrompt.userChoice; $("installHint").hidden = true; };
   $("installHint").append(btn);
   $("installHint").hidden = false;

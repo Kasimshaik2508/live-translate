@@ -1,4 +1,4 @@
-// notes.js — Class Notes add-on for Live Translate.
+// notes.js — Class Notes add-on for ClassEcho (formerly Live Translate).
 //
 // WHAT IT DOES
 //   1. Watches the translation lines Live Translate shows on screen (the #log list) and saves
@@ -784,7 +784,7 @@ function buildGate() {
   gate.innerHTML = `
     <div class="card">
       <img class="brand" src="icons/icon-192.png" alt="">
-      <h2>Live Translate</h2>
+      <h2>ClassEcho</h2>
       <p class="tag-line">Understand any class, in real time.</p>
       <p id="cnGateLead" class="note">Checking your sign-in…</p>
       <div id="cnGateForm" hidden>

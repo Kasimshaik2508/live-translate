@@ -1,6 +1,6 @@
 {
-  "name": "Live Translate",
-  "short_name": "Translate",
+  "name": "ClassEcho",
+  "short_name": "ClassEcho",
   "description": "Live classroom translation: speech in any language, mixed or not, translated as people talk.",
   "start_url": "./",
   "scope": "./",
