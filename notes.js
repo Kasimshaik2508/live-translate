@@ -26,7 +26,7 @@ import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, parseJsonReply, mindMapSvg, toRow, fromRow, pageAll,
 } from "./notes-core.js?v=10";
-import { validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=2";
+import { nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=3";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -191,8 +191,15 @@ function getClient() {
 // quote marks or chatter that break the JSON. If the reply still cannot be read, we ask once more before giving up.
 async function askGeminiJson(prompt) {
   let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await getClient().models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let res;
+    try { res = await getClient().models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } }); }
+    catch (err) {
+      lastErr = err;
+      // Google says "busy" (503) or "slow down" (429) in short spikes: wait a little and try again instead of failing at once.
+      if (/503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(String(err?.message ?? err)) && attempt < 3) { await new Promise((r) => setTimeout(r, window.__wikiRetryMs ?? 4000 * (attempt + 1))); continue; }
+      throw err;
+    }
     const text = (res.text ?? "").trim();
     if (!text) { lastErr = new Error("Gemini returned an empty answer. Try again."); continue; }
     try { return parseJsonReply(text); } catch (err) { lastErr = err; }
@@ -211,6 +218,7 @@ function friendly(err) {
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Could not reach the server. Check your internet connection and try again.";
   if (/JWT|not authenticated|row-level security/i.test(msg)) return "Your sign-in expired. Use Account, then Sign out, and sign in again.";
   if (/404|NOT_FOUND|no longer available/i.test(msg)) return `The Gemini model "${MODEL}" is not available for your key. Change MODEL at the top of notes.js to a current model name.`;
+  if (/503|UNAVAILABLE|high demand|overloaded/i.test(msg)) return "Gemini is very busy right now (a Google-side spike). Wait a minute and try again.";
   if (/429|quota|RESOURCE_EXHAUSTED|rate/i.test(msg)) return "Gemini's free limit is reached for now. Wait a minute and try again.";
   if (/API key|API_KEY|401|403|PERMISSION/i.test(msg)) return "There is a problem with your Gemini key. Check it in Settings.";
   return msg.slice(0, 200);
@@ -1667,7 +1675,7 @@ async function wikiPut(w) {
   document.dispatchEvent(new CustomEvent("cn-change"));
 }
 async function wikiForget(id) { await wikiPut(removeClass(await wikiGet(), id)); }
-const WIKI_MAX_CHARS = 60000; // about 15k tokens of lecture lines per request
+const WIKI_WINDOW = 50000, WIKI_MAX_WINDOWS = 4; // a long class is read in up to 4 parts of about 12k tokens each
 // Read one class's lecture lines, ask Gemini for concepts, keep only what passes the checks, add it to the wiki.
 async function wikiBuildClass(id) {
   const session = sessions.find((s) => s.id === id);
@@ -1681,11 +1689,26 @@ async function wikiBuildClass(id) {
     .map((t) => t.replace(/^\s*(#+|[-*•]|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim()).filter((t) => t.length > 3)
     .map((text) => ({ ts: n.toTs ?? session.startedAt, text, src: "notes" })));
   if (!lines.length && !noteLines.length) throw new Error("This class has no lecture lines or notes saved yet, so there is nothing to build concepts from.");
-  let lecture = lines.length ? transcriptText(chunks) : "", cut = false;
-  if (lecture.length > WIKI_MAX_CHARS) { lecture = lecture.slice(0, WIKI_MAX_CHARS); cut = true; }
+  // Split the lecture into windows of about WIKI_WINDOW characters (never in the middle of a line). Each window is one Gemini
+  // request; later windows are told which concepts were already found so the same idea keeps the same name.
+  const windows = []; let cur = "";
+  for (const c of chunks) {
+    const row = transcriptText([c]) + "\n";
+    if (cur && cur.length + row.length > WIKI_WINDOW) { windows.push(cur); cur = ""; }
+    cur += row;
+  }
+  if (cur) windows.push(cur);
+  const cut = windows.length > WIKI_MAX_WINDOWS;
+  const parts = windows.slice(0, WIKI_MAX_WINDOWS);
+  if (!parts.length) parts.push(""); // notes only
   const notesText = noteLines.map((l) => l.text).join("\n").slice(0, 20000);
-  const material = (lecture ? `=== LECTURE LINES ===\n${lecture}\n\n` : "") + (notesText ? `=== CLASS NOTES ===\n${notesText}` : "");
-  const raw = await askGeminiJson(extractionPrompt(material));
+  const raw = { concepts: [], relations: [] }, seen = new Set();
+  for (let i = 0; i < parts.length; i++) {
+    const material = (parts[i] ? `=== LECTURE LINES${parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ""} ===\n${parts[i]}\n\n` : "") + (i === 0 && notesText ? `=== CLASS NOTES ===\n${notesText}` : "");
+    const got = await askGeminiJson(extractionPrompt(material, raw.concepts.map((c) => c?.name).filter(Boolean)));
+    for (const c of Array.isArray(got?.concepts) ? got.concepts : []) { const k = nameKey(c?.name); if (k && !seen.has(k)) { seen.add(k); raw.concepts.push(c); } }
+    if (Array.isArray(got?.relations)) raw.relations.push(...got.relations);
+  }
   const ext = validateExtraction(raw, [...lines, ...noteLines]);
   const report = { lectureLines: lines.length, noteLines: noteLines.length, cut, asked: { concepts: Array.isArray(raw?.concepts) ? raw.concepts.length : 0, relations: Array.isArray(raw?.relations) ? raw.relations.length : 0 }, droppedItems: ext.droppedItems };
   if (!ext.concepts.length) throw new Error(`No concept could be backed by a quote from the class text (Gemini proposed ${report.asked.concepts}). Press the button again.`);

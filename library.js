@@ -1465,7 +1465,9 @@ async function renderWiki() {
   S.wid = null;
   const done = new Set(Object.keys(wiki.classes).map(Number));
   const ended = api.sessions.filter((s) => s.endedAt || s.id !== api.recordingId).slice().sort(byNewest);
-  const pick = h("select", { "aria-label": "Class to add to the wiki" }, ...ended.map((s) => h("option", { value: String(s.id) }, `${s.title}${done.has(s.id) ? " (in wiki)" : ""}`)));
+  // The page redraws while a class is being read; remember the chosen class so the dropdown does not jump back to the first one.
+  const pick = h("select", { "aria-label": "Class to add to the wiki", onchange: (e) => { S.wpick = e.target.value; } }, ...ended.map((s) => h("option", { value: String(s.id) }, `${s.title}${done.has(s.id) ? " (in wiki)" : ""}`)));
+  if (S.wpick && ended.some((s) => String(s.id) === S.wpick)) pick.value = S.wpick;
   const build = h("button", { type: "button", class: "small", disabled: S.wbusy || !ended.length, onclick: async () => {
     S.wbusy = true; renderWiki();
     try {
@@ -1516,7 +1518,7 @@ function buildReports(wiki) {
       const r = c.report, left = (r.asked.concepts - c.concepts) + (r.asked.relations - c.relations);
       return h("details", { class: "lm-wmeta" },
         h("summary", {}, `${c.title}: ${c.concepts} concepts and ${c.relations} links kept, ${Math.max(0, left)} left out (read ${r.lectureLines} lecture lines and ${r.noteLines} note lines)`),
-        r.cut ? h("p", {}, "The class was very long, so only the first part of the lecture lines was read.") : null,
+        r.cut ? h("p", {}, "The class was very long: only the first four parts (about 50,000 characters each) of the lecture lines were read.") : null,
         ...(r.droppedItems.length ? r.droppedItems.map((d) => h("div", { class: "lm-wquote" }, `${d.kind}: ${d.label} (${d.why})`, h("div", { class: "lm-wmeta" }, d.quote ? `Gemini's quote: "${d.quote}"` : "no quote given"))) : [h("p", {}, "Nothing was left out.")]));
     })];
 }

@@ -52,7 +52,7 @@ export function validateExtraction(raw, lines) {
   const out = { concepts: [], relations: [], dropped: { concepts: 0, relations: 0 }, droppedItems: [] };
   const skip = (kind, label, quote, why) => { if (out.droppedItems.length < 15) out.droppedItems.push({ kind, label: clip(label, 60), quote: clip(quote, 160), why }); };
   const byKey = new Map();
-  const list = Array.isArray(raw?.concepts) ? raw.concepts.slice(0, 60) : [];
+  const list = Array.isArray(raw?.concepts) ? raw.concepts.slice(0, 120) : [];
   for (const c of list) {
     const name = clip(c?.name, 60), key = nameKey(name);
     const quote = clip(c?.quote, 300);
@@ -62,7 +62,7 @@ export function validateExtraction(raw, lines) {
     byKey.set(key, concept);
     out.concepts.push(concept);
   }
-  const rels = Array.isArray(raw?.relations) ? raw.relations.slice(0, 120) : [];
+  const rels = Array.isArray(raw?.relations) ? raw.relations.slice(0, 240) : [];
   const seen = new Set();
   for (const r of rels) {
     const from = byKey.get(nameKey(r?.from)), to = byKey.get(nameKey(r?.to)), type = String(r?.type ?? "");
@@ -150,7 +150,7 @@ export function listConcepts(wiki, query = "") {
 }
 
 // ---------- the extraction prompt ----------
-export function extractionPrompt(material) {
+export function extractionPrompt(material, known = []) {
   return `You build a study wiki from ONE class. Read the material below (the lecture lines each start with their time in brackets; the class notes, if any, come after them) and list the concepts the teacher actually taught, and how they connect.
 Reply with ONLY JSON, no other text:
 {"concepts":[{"name":"concept name in English, 1 to 4 words","definition":"one plain sentence, max 30 words","quote":"an EXACT copy of 6 to 25 words from the lecture lines or class notes that shows the teacher teaching this"}],
@@ -158,11 +158,11 @@ Reply with ONLY JSON, no other text:
 Rules:
 - Use only what the teacher said. Never add facts from your own knowledge. If you are unsure of a link, leave it out.
 - Names in English even if the lecture mixes Hindi and English (Hinglish). Quotes stay exactly as written in the material, in the original words, without the [time] prefix or any bullet mark.
-- 8 to 25 concepts, only the important ones. Use one name per idea (not "GD" in one place and "Gradient Descent" in another).
+- 8 to 25 concepts for this material, only the important ones. Use one name per idea (not "GD" in one place and "Gradient Descent" in another).
 - A relation's "from" and "to" must be names you listed under concepts. Only these six types are allowed.
 - Every quote must be copied word for word. A quote that is not in the lecture will be thrown away.
 
-${material}`;
+${known.length ? `\nConcepts already found in earlier parts of this class: ${known.slice(0, 80).join("; ")}. Use these exact names when the same idea comes up again, and list only NEW concepts besides them (links may use any of the names).\n` : ""}\n${material}`;
 }
 
 // ---------- export: plain Markdown files + one JSON index, so any agent can read the wiki ----------
