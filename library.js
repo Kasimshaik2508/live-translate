@@ -1454,7 +1454,7 @@ document.addEventListener("cn-change", () => {
 // ---------- Concepts page (the wiki) ----------
 // Everything shown here is plain text set with textContent (via h), never as HTML, so a strange concept name
 // from the model can never run as markup. Each concept shows the class, lecture time and exact quote behind it.
-S.wid = null; S.wq = ""; S.wbusy = false;
+S.wid = null; S.wq = ""; S.wbusy = false; S.wlast = null;
 const WREL = { "is-a": "is a kind of", "part-of": "is part of", "prerequisite-of": "is needed to understand", "contrasts-with": "contrasts with", "example-of": "is an example of", "used-in": "is used in" };
 async function renderWiki() {
   if (S.page !== "concepts") return;
@@ -1471,8 +1471,9 @@ async function renderWiki() {
   const build = h("button", { type: "button", class: "small", disabled: S.wbusy || !ended.length, onclick: async () => {
     S.wbusy = true; renderWiki();
     try {
+      S.wlast = Number(pick.value);
       const r = await api.wiki.build(Number(pick.value));
-      toast(`Added ${r.concepts} concepts and ${r.relations} links.${r.dropped.concepts + r.dropped.relations ? ` ${r.dropped.concepts + r.dropped.relations} unproven items were left out.` : ""}${r.cut ? " Only the first part of a very long class was read." : ""}`, 7000);
+      toast(`Added ${r.concepts} concepts and ${r.relations} links.${r.dropped.concepts + r.dropped.relations ? ` ${r.dropped.concepts + r.dropped.relations} unproven items were left out.` : ""}${r.cut ? " A very long class: only the first four parts were read." : ""}`, 7000);
     } catch (err) { fail(err); }
     S.wbusy = false; renderWiki();
   } }, icon("spark"), S.wbusy ? "Reading the class…" : "Add class to wiki");
@@ -1483,7 +1484,7 @@ async function renderWiki() {
     S.wbusy = true; renderWiki();
     let id = null;
     try {
-      id = await api.importTranscript(r);
+      id = await api.importTranscript(r); S.wlast = id;
       const out = await api.wiki.build(id);
       toast(`Saved the class and added ${out.concepts} concepts and ${out.relations} links.${out.dropped.concepts + out.dropped.relations ? ` ${out.dropped.concepts + out.dropped.relations} unproven items were left out.` : ""}`, 8000);
     } catch (err) { fail(err); if (id != null) toast("The class was saved, but concepts could not be built. Pick it above and press Add class to wiki to retry.", 9000); }
@@ -1514,9 +1515,9 @@ function buildReports(wiki) {
   const rows = Object.entries(wiki.classes).filter(([, c]) => c.report);
   if (!rows.length) return [];
   return [h("h3", {}, "What was kept and left out"),
-    ...rows.map(([, c]) => {
+    ...rows.map(([cid, c]) => {
       const r = c.report, left = (r.asked.concepts - c.concepts) + (r.asked.relations - c.relations);
-      return h("details", { class: "lm-wmeta" },
+      return h("details", { class: "lm-wmeta", open: String(S.wlast) === String(cid) }, 
         h("summary", {}, `${c.title}: ${c.concepts} concepts and ${c.relations} links kept, ${Math.max(0, left)} left out (read ${r.lectureLines} lecture lines and ${r.noteLines} note lines)`),
         r.cut ? h("p", {}, "The class was very long: only the first four parts (about 50,000 characters each) of the lecture lines were read.") : null,
         ...(r.droppedItems.length ? r.droppedItems.map((d) => h("div", { class: "lm-wquote" }, `${d.kind}: ${d.label} (${d.why})`, h("div", { class: "lm-wmeta" }, d.quote ? `Gemini's quote: "${d.quote}"` : "no quote given"))) : [h("p", {}, "Nothing was left out.")]));
@@ -1533,10 +1534,10 @@ function renderConcept(wiki, id) {
     h("h3", {}, "Links"),
     ...(pg.links.length ? pg.links.map((l) => h("div", {},
       l.outgoing ? [c.name, ` ${WREL[l.type]} `, open(l.other.id)] : [open(l.other.id), ` ${WREL[l.type]} `, c.name],
-      ...l.sources.slice(0, 2).map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}`))))) : [h("p", { class: "lm-wmeta" }, "No links yet. They appear when the teacher connects this idea to another one.")]),
+      ...l.sources.slice(0, 2).map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}${s.approx ? " · close match (wording differs slightly)" : ""}`))))) : [h("p", { class: "lm-wmeta" }, "No links yet. They appear when the teacher connects this idea to another one.")]),
     ...(pg.elsewhere.length ? [h("p", { class: "lm-wmeta" }, "Same name in other subjects (not merged): ", ...pg.elsewhere.flatMap((o, i) => [i ? ", " : "", open(o.id), ` (${o.subject})`]))] : []),
     h("h3", {}, "Where it came from"),
-    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}`))));
+    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}${s.approx ? " · close match (wording differs slightly)" : ""}`))));
 }
 
 // ---------- Reminders page ----------

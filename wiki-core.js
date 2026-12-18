@@ -35,14 +35,37 @@ const textKey = (t) => String(t ?? "").normalize("NFKD").replace(/[\u0300-\u036f
 
 // Find a quote in the lecture lines. Returns the lecture time of the first line that holds it, or null.
 // lines = [{ts, text}]. A quote may run over two neighbouring lines, so we also try joined pairs.
-export function locateLine(quote, lines) {
+export function locateLine(quote, lines, { close = true } = {}) {
   const q = textKey(quote);
   if (q.length < 12) return null; // too short to prove anything
   const keys = lines.map((l) => textKey(l.text));
   const one = keys.findIndex((k) => k.includes(q));
   if (one >= 0) return lines[one];
   for (let i = 0; i + 1 < keys.length; i++) if ((keys[i] + " " + keys[i + 1]).includes(q)) return lines[i];
-  return null;
+  if (!close) return null;
+  // CLOSE MATCH: Gemini sometimes changes a word or two when it quotes. We accept the quote only if almost all of its words
+  // appear, IN THE SAME ORDER, inside one line (or two neighbouring lines). "In order" is measured with the longest common
+  // subsequence of words: at least 85% of the quote's words, and the quote must have 6 or more words. The hit is marked
+  // approx so the page can say "close match". A quote about something the lecture never said still finds no line.
+  const qw = q.split(" ");
+  if (qw.length < 6) return null;
+  let best = null, bestScore = 0;
+  for (let i = 0; i < keys.length; i++) {
+    const words = (i + 1 < keys.length ? keys[i] + " " + keys[i + 1] : keys[i]).split(" ");
+    const score = lcsLen(qw, words) / qw.length;
+    if (score > bestScore) { bestScore = score; best = lines[i]; }
+  }
+  return bestScore >= 0.85 ? { ...best, approx: true } : null;
+}
+// Length of the longest run of words that appear in both lists in the same order (not necessarily next to each other).
+function lcsLen(a, b) {
+  let prev = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [0];
+    for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  return prev[b.length];
 }
 export const locateQuote = (quote, lines) => locateLine(quote, lines)?.ts ?? null;
 
@@ -58,7 +81,7 @@ export function validateExtraction(raw, lines) {
     const quote = clip(c?.quote, 300);
     const hit = key ? locateLine(quote, lines) : null;
     if (!key || !hit || byKey.has(key)) { out.dropped.concepts++; skip("concept", name || "(no name)", quote, !key ? "no name" : !hit ? "quote not found in the class text" : "same concept listed twice"); continue; }
-    const concept = { name, key, definition: clip(c?.definition, 240), quote, ts: hit.ts, src: hit.src ?? "lecture" };
+    const concept = { name, key, definition: clip(c?.definition, 240), quote, ts: hit.ts, src: hit.src ?? "lecture", approx: !!hit.approx };
     byKey.set(key, concept);
     out.concepts.push(concept);
   }
@@ -78,7 +101,7 @@ export function validateExtraction(raw, lines) {
     const id = `${a}|${type}|${b}`;
     if (seen.has(id)) { out.dropped.relations++; continue; }
     seen.add(id);
-    out.relations.push({ from: a, to: b, type, quote, ts: hit.ts, src: hit.src ?? "lecture" });
+    out.relations.push({ from: a, to: b, type, quote, ts: hit.ts, src: hit.src ?? "lecture", approx: !!hit.approx });
   }
   return out;
 }
@@ -97,14 +120,14 @@ export function mergeClass(wiki, ext, { classId, classTitle, subject, report = n
     const id = cid(subj, c.key);
     const cur = (w.concepts[id] ??= { id, name: c.name, subject: subj, definition: c.definition, sources: [], created: stamp });
     if (!cur.definition && c.definition) cur.definition = c.definition;
-    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: c.ts, quote: c.quote, src: c.src ?? "lecture" });
+    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: c.ts, quote: c.quote, src: c.src ?? "lecture", approx: !!c.approx });
     cur.updated = stamp;
   }
   for (const r of ext.relations) {
     const a = cid(subj, r.from), b = cid(subj, r.to);
     const id = `${a}|${r.type}|${b}`;
     const cur = (w.relations[id] ??= { id, from: a, to: b, type: r.type, sources: [] });
-    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: r.ts, quote: r.quote, src: r.src ?? "lecture" });
+    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: r.ts, quote: r.quote, src: r.src ?? "lecture", approx: !!r.approx });
   }
   w.classes[classId] = { title: clip(classTitle, 80), subject: subj, at: stamp, concepts: ext.concepts.length, relations: ext.relations.length, report };
   return w;
