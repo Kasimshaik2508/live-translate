@@ -1607,6 +1607,31 @@ function continueClass(id) {
 }
 
 
+
+// ---------- Paste a transcript (for a class you could not record) ----------
+// Creates a normal class from pasted text: one saved line per non-empty line. A pasted transcript has no clock, so line N
+// gets "minute N" of the lecture (the first line is 00:01, the 60th is 01:00). That keeps lines in order and gives every
+// quote a label, but it is the line's position, not the real time. Real times in the text are not guessed at.
+const IMPORT_MAX_LINES = 5000;
+async function importTranscript({ title, text, folderId = null }) {
+  title = String(title ?? "").trim();
+  if (!title) throw new Error("Give the class a name first.");
+  const lines = String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) throw new Error("Paste the transcript text first.");
+  if (lines.length > IMPORT_MAX_LINES) throw new Error(`That is ${lines.length} lines; the limit is ${IMPORT_MAX_LINES}. Paste it in parts.`);
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const startedAt = midnight.getTime();
+  const id = await dbAdd("sessions", { title, kind: "class", startedAt, endedAt: startedAt + (lines.length + 1) * 60000, ...(foldersOk ? { folderId: folderId ?? null } : {}) });
+  try {
+    for (let i = 0; i < lines.length; i += 20) { // 20 at a time keeps the online store fast without flooding it
+      await Promise.all(lines.slice(i, i + 20).map((t, j) => dbAdd("chunks", { sessionId: id, text: t, src: "pasted", ts: startedAt + (i + j + 1) * 60000 })));
+    }
+  } catch (err) { await deleteClass(id).catch(() => {}); throw err; } // never leave a half-saved class
+  await refresh(id).catch(() => {});
+  document.dispatchEvent(new CustomEvent("cn-change"));
+  return id;
+}
+
 // ---------- Concept wiki (see wiki-core.js for the rules) ----------
 // WHY a separate database: the wiki lives in its own small IndexedDB ("class-wiki"), so the notes database and its
 // versions are untouched, and removing the whole feature later is just deleting this database.
@@ -1662,6 +1687,7 @@ window.cnApi = {
   get userKey() { return store === cloud ? String(activeUserId) : "device"; },
   get where() { return store === cloud ? "your online account" : "this device"; },
   startInFolder,
+  importTranscript,
   wiki: { get: wikiGet, build: wikiBuildClass, forget: wikiForget, exportZip: wikiExportZip, pageOf, listConcepts },
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,

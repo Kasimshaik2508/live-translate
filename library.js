@@ -419,6 +419,22 @@ const askConfirm = ({ title, text, ok = "Delete", cancel = "Cancel", danger = tr
       h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, cancel),
       h("button", { type: "button", class: danger ? "danger" : "", onclick: () => finish(true) }, ok)));
 });
+
+// A class you did not record: name it, pick a folder (this becomes the wiki's subject), paste the text.
+const askTranscript = (folders) => dialog((dlg, finish) => {
+  const title = h("input", { type: "text", placeholder: "Class name, e.g. Strategy: Resources and capabilities", maxlength: "120", "aria-label": "Class name" });
+  const folder = h("select", { "aria-label": "Folder (becomes the subject)" }, h("option", { value: "" }, "No folder (subject: General)"), ...folders.map((f) => h("option", { value: String(f.id) }, f.name)));
+  const text = h("textarea", { rows: "10", placeholder: "Paste the transcript here, one line per sentence or point…", "aria-label": "Transcript text", style: "width:100%;min-height:180px" });
+  const note = h("p", { class: "lm-wmeta" }, "Pasted text has no clock, so each line is labelled by its position (line 1 = 00:01, line 60 = 01:00).");
+  dlg.append(h("h3", {}, "Paste a transcript"), h("p", {}, "It is saved as a normal class, then its concepts are added to the wiki."), title, folder, text, note,
+    h("div", { class: "lm-acts" },
+      h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Cancel"),
+      h("button", { type: "button", onclick: () => {
+        if (!title.value.trim() || !text.value.trim()) { note.textContent = "Please fill in the class name and the transcript."; return; }
+        finish({ title: title.value.trim(), text: text.value, folderId: folder.value ? Number(folder.value) : null });
+      } }, "Save and build")));
+  setTimeout(() => title.focus(), 30);
+});
 // Choose a folder for a class (or "no folder"), or make a new one right there.
 const askFolder = (session) => dialog((dlg, finish) => {
   const folders = A().folders;
@@ -1459,6 +1475,18 @@ async function renderWiki() {
     S.wbusy = false; renderWiki();
   } }, icon("spark"), S.wbusy ? "Reading the class…" : "Add class to wiki");
   build.querySelector(".lm-ic").style.cssText = "width:14px;height:14px";
+  const paste = h("button", { type: "button", class: "secondary small", disabled: S.wbusy, onclick: async () => {
+    const r = await askTranscript(api.folders);
+    if (!r) return;
+    S.wbusy = true; renderWiki();
+    let id = null;
+    try {
+      id = await api.importTranscript(r);
+      const out = await api.wiki.build(id);
+      toast(`Saved the class and added ${out.concepts} concepts and ${out.relations} links.${out.dropped.concepts + out.dropped.relations ? ` ${out.dropped.concepts + out.dropped.relations} unproven items were left out.` : ""}`, 8000);
+    } catch (err) { fail(err); if (id != null) toast("The class was saved, but concepts could not be built. Pick it above and press Add class to wiki to retry.", 9000); }
+    S.wbusy = false; renderWiki();
+  } }, "Paste transcript");
   const exp = h("button", { type: "button", class: "secondary small", onclick: async () => {
     try {
       const bytes = await api.wiki.exportZip();
@@ -1475,7 +1503,7 @@ async function renderWiki() {
       c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null));
   };
   const list = h("div", {}, ...cards());
-  wikiPage.replaceChildren(h("div", { class: "lm-wtools" }, pick, build, exp), h("div", { class: "lm-wtools" }, search),
+  wikiPage.replaceChildren(h("div", { class: "lm-wtools" }, pick, build, paste, exp), h("div", { class: "lm-wtools" }, search),
     h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`), list);
 }
 function renderConcept(wiki, id) {
