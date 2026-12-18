@@ -187,6 +187,18 @@ function getClient() {
   return client;
 }
 
+// Same as askGemini but asks Gemini to answer in strict JSON mode (responseMimeType), which stops it putting stray
+// quote marks or chatter that break the JSON. If the reply still cannot be read, we ask once more before giving up.
+async function askGeminiJson(prompt) {
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await getClient().models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } });
+    const text = (res.text ?? "").trim();
+    if (!text) { lastErr = new Error("Gemini returned an empty answer. Try again."); continue; }
+    try { return parseJsonReply(text); } catch (err) { lastErr = err; }
+  }
+  throw lastErr;
+}
 async function askGemini(prompt) {
   const res = await getClient().models.generateContent({ model: MODEL, contents: prompt });
   const text = (res.text ?? "").trim();
@@ -1673,7 +1685,7 @@ async function wikiBuildClass(id) {
   if (lecture.length > WIKI_MAX_CHARS) { lecture = lecture.slice(0, WIKI_MAX_CHARS); cut = true; }
   const notesText = noteLines.map((l) => l.text).join("\n").slice(0, 20000);
   const material = (lecture ? `=== LECTURE LINES ===\n${lecture}\n\n` : "") + (notesText ? `=== CLASS NOTES ===\n${notesText}` : "");
-  const raw = parseJsonReply(await askGemini(extractionPrompt(material)));
+  const raw = await askGeminiJson(extractionPrompt(material));
   const ext = validateExtraction(raw, [...lines, ...noteLines]);
   const report = { lectureLines: lines.length, noteLines: noteLines.length, cut, asked: { concepts: Array.isArray(raw?.concepts) ? raw.concepts.length : 0, relations: Array.isArray(raw?.relations) ? raw.relations.length : 0 }, droppedItems: ext.droppedItems };
   if (!ext.concepts.length) throw new Error(`No concept could be backed by a quote from the class text (Gemini proposed ${report.asked.concepts}). Press the button again.`);
