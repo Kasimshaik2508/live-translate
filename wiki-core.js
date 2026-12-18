@@ -35,28 +35,30 @@ const textKey = (t) => String(t ?? "").normalize("NFKD").replace(/[\u0300-\u036f
 
 // Find a quote in the lecture lines. Returns the lecture time of the first line that holds it, or null.
 // lines = [{ts, text}]. A quote may run over two neighbouring lines, so we also try joined pairs.
-export function locateQuote(quote, lines) {
+export function locateLine(quote, lines) {
   const q = textKey(quote);
   if (q.length < 12) return null; // too short to prove anything
   const keys = lines.map((l) => textKey(l.text));
   const one = keys.findIndex((k) => k.includes(q));
-  if (one >= 0) return lines[one].ts;
-  for (let i = 0; i + 1 < keys.length; i++) if ((keys[i] + " " + keys[i + 1]).includes(q)) return lines[i].ts;
+  if (one >= 0) return lines[one];
+  for (let i = 0; i + 1 < keys.length; i++) if ((keys[i] + " " + keys[i + 1]).includes(q)) return lines[i];
   return null;
 }
+export const locateQuote = (quote, lines) => locateLine(quote, lines)?.ts ?? null;
 
 // Check Gemini's reply. Never throws on bad items; drops them and counts what was dropped.
 // raw = the parsed JSON {concepts:[{name,definition,quote}], relations:[{from,to,type,quote}]}.
 export function validateExtraction(raw, lines) {
-  const out = { concepts: [], relations: [], dropped: { concepts: 0, relations: 0 } };
+  const out = { concepts: [], relations: [], dropped: { concepts: 0, relations: 0 }, droppedItems: [] };
+  const skip = (kind, label, quote, why) => { if (out.droppedItems.length < 15) out.droppedItems.push({ kind, label: clip(label, 60), quote: clip(quote, 160), why }); };
   const byKey = new Map();
   const list = Array.isArray(raw?.concepts) ? raw.concepts.slice(0, 60) : [];
   for (const c of list) {
     const name = clip(c?.name, 60), key = nameKey(name);
     const quote = clip(c?.quote, 300);
-    const ts = key ? locateQuote(quote, lines) : null;
-    if (!key || ts === null || byKey.has(key)) { out.dropped.concepts++; continue; }
-    const concept = { name, key, definition: clip(c?.definition, 240), quote, ts };
+    const hit = key ? locateLine(quote, lines) : null;
+    if (!key || !hit || byKey.has(key)) { out.dropped.concepts++; skip("concept", name || "(no name)", quote, !key ? "no name" : !hit ? "quote not found in the class text" : "same concept listed twice"); continue; }
+    const concept = { name, key, definition: clip(c?.definition, 240), quote, ts: hit.ts, src: hit.src ?? "lecture" };
     byKey.set(key, concept);
     out.concepts.push(concept);
   }
@@ -65,14 +67,18 @@ export function validateExtraction(raw, lines) {
   for (const r of rels) {
     const from = byKey.get(nameKey(r?.from)), to = byKey.get(nameKey(r?.to)), type = String(r?.type ?? "");
     const quote = clip(r?.quote, 300);
-    const ts = locateQuote(quote, lines);
-    if (!from || !to || from === to || !REL_TYPES[type] || ts === null) { out.dropped.relations++; continue; }
+    const hit = locateLine(quote, lines);
+    if (!from || !to || from === to || !REL_TYPES[type] || !hit) {
+      out.dropped.relations++;
+      skip("link", `${r?.from} ${type} ${r?.to}`, quote, !from || !to ? "names a concept that was not listed" : from === to ? "links a concept to itself" : !REL_TYPES[type] ? "link type is not one of the six" : "quote not found in the class text");
+      continue;
+    }
     let [a, b] = [from.key, to.key];
     if (SYMMETRIC.has(type) && a > b) [a, b] = [b, a]; // "A contrasts with B" is the same fact as "B contrasts with A"
     const id = `${a}|${type}|${b}`;
     if (seen.has(id)) { out.dropped.relations++; continue; }
     seen.add(id);
-    out.relations.push({ from: a, to: b, type, quote, ts });
+    out.relations.push({ from: a, to: b, type, quote, ts: hit.ts, src: hit.src ?? "lecture" });
   }
   return out;
 }
@@ -83,7 +89,7 @@ const cid = (subject, key) => `${nameKey(subject) || "general"}::${key}`;
 
 // Add one class's validated extraction. Merging rule: SAME subject and SAME name key = same concept (its evidence grows);
 // anything else stays separate. Re-adding the same class first removes that class's old evidence, so it never doubles up.
-export function mergeClass(wiki, ext, { classId, classTitle, subject }) {
+export function mergeClass(wiki, ext, { classId, classTitle, subject, report = null }) {
   const w = removeClass(wiki, classId);
   const subj = clip(subject, 60) || "General";
   const stamp = Date.now();
@@ -91,16 +97,16 @@ export function mergeClass(wiki, ext, { classId, classTitle, subject }) {
     const id = cid(subj, c.key);
     const cur = (w.concepts[id] ??= { id, name: c.name, subject: subj, definition: c.definition, sources: [], created: stamp });
     if (!cur.definition && c.definition) cur.definition = c.definition;
-    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: c.ts, quote: c.quote });
+    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: c.ts, quote: c.quote, src: c.src ?? "lecture" });
     cur.updated = stamp;
   }
   for (const r of ext.relations) {
     const a = cid(subj, r.from), b = cid(subj, r.to);
     const id = `${a}|${r.type}|${b}`;
     const cur = (w.relations[id] ??= { id, from: a, to: b, type: r.type, sources: [] });
-    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: r.ts, quote: r.quote });
+    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: r.ts, quote: r.quote, src: r.src ?? "lecture" });
   }
-  w.classes[classId] = { title: clip(classTitle, 80), subject: subj, at: stamp, concepts: ext.concepts.length, relations: ext.relations.length };
+  w.classes[classId] = { title: clip(classTitle, 80), subject: subj, at: stamp, concepts: ext.concepts.length, relations: ext.relations.length, report };
   return w;
 }
 
@@ -145,18 +151,17 @@ export function listConcepts(wiki, query = "") {
 
 // ---------- the extraction prompt ----------
 export function extractionPrompt(material) {
-  return `You build a study wiki from ONE class. Read the lecture lines below (each starts with its time in brackets) and list the concepts the teacher actually taught, and how they connect.
+  return `You build a study wiki from ONE class. Read the material below (the lecture lines each start with their time in brackets; the class notes, if any, come after them) and list the concepts the teacher actually taught, and how they connect.
 Reply with ONLY JSON, no other text:
-{"concepts":[{"name":"concept name in English, 1 to 4 words","definition":"one plain sentence, max 30 words","quote":"an EXACT copy of 6 to 25 words from the lecture lines that shows the teacher teaching this"}],
-"relations":[{"from":"concept name","to":"concept name","type":"is-a | part-of | prerequisite-of | contrasts-with | example-of | used-in","quote":"an EXACT copy of 6 to 25 words from the lecture lines that states this link"}]}
+{"concepts":[{"name":"concept name in English, 1 to 4 words","definition":"one plain sentence, max 30 words","quote":"an EXACT copy of 6 to 25 words from the lecture lines or class notes that shows the teacher teaching this"}],
+"relations":[{"from":"concept name","to":"concept name","type":"is-a | part-of | prerequisite-of | contrasts-with | example-of | used-in","quote":"an EXACT copy of 6 to 25 words from the lecture lines or class notes that states this link"}]}
 Rules:
 - Use only what the teacher said. Never add facts from your own knowledge. If you are unsure of a link, leave it out.
-- Names in English even if the lecture mixes Hindi and English (Hinglish). Quotes stay exactly as spoken, in the original words, without the [time] prefix.
+- Names in English even if the lecture mixes Hindi and English (Hinglish). Quotes stay exactly as written in the material, in the original words, without the [time] prefix or any bullet mark.
 - 8 to 25 concepts, only the important ones. Use one name per idea (not "GD" in one place and "Gradient Descent" in another).
 - A relation's "from" and "to" must be names you listed under concepts. Only these six types are allowed.
 - Every quote must be copied word for word. A quote that is not in the lecture will be thrown away.
 
-=== LECTURE LINES ===
 ${material}`;
 }
 

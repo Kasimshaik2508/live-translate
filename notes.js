@@ -26,7 +26,7 @@ import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, parseJsonReply, mindMapSvg, toRow, fromRow, pageAll,
 } from "./notes-core.js?v=10";
-import { validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=1";
+import { validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=2";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -1661,17 +1661,26 @@ async function wikiBuildClass(id) {
   const session = sessions.find((s) => s.id === id);
   if (!session) throw new Error("That class is not available.");
   const chunks = await dbBySession("chunks", id);
-  const lines = chunks.map((c) => ({ ts: c.ts, text: String(c.text ?? "") })).filter((l) => l.text.trim());
-  if (!lines.length) throw new Error("This class has no lecture lines saved yet, so there is nothing to build concepts from.");
-  let material = transcriptText(chunks), cut = false;
-  if (material.length > WIKI_MAX_CHARS) { material = material.slice(0, WIKI_MAX_CHARS); cut = true; }
+  const lines = chunks.map((c) => ({ ts: c.ts, text: String(c.text ?? ""), src: "lecture" })).filter((l) => l.text.trim());
+  // The class notes (written by ClassEcho from the lecture) are a second source. A quote found there is labelled "notes",
+  // because it proves the notes say it, not that the teacher said those exact words.
+  const noteRows = await notesFor(id);
+  const noteLines = noteRows.flatMap((n) => String(n.markdown ?? "").split(/\r?\n/)
+    .map((t) => t.replace(/^\s*(#+|[-*•]|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim()).filter((t) => t.length > 3)
+    .map((text) => ({ ts: n.toTs ?? session.startedAt, text, src: "notes" })));
+  if (!lines.length && !noteLines.length) throw new Error("This class has no lecture lines or notes saved yet, so there is nothing to build concepts from.");
+  let lecture = lines.length ? transcriptText(chunks) : "", cut = false;
+  if (lecture.length > WIKI_MAX_CHARS) { lecture = lecture.slice(0, WIKI_MAX_CHARS); cut = true; }
+  const notesText = noteLines.map((l) => l.text).join("\n").slice(0, 20000);
+  const material = (lecture ? `=== LECTURE LINES ===\n${lecture}\n\n` : "") + (notesText ? `=== CLASS NOTES ===\n${notesText}` : "");
   const raw = parseJsonReply(await askGemini(extractionPrompt(material)));
-  const ext = validateExtraction(raw, lines);
-  if (!ext.concepts.length) throw new Error("No concept could be backed by a quote from the lecture. Press the button again, or record more of the class first.");
+  const ext = validateExtraction(raw, [...lines, ...noteLines]);
+  const report = { lectureLines: lines.length, noteLines: noteLines.length, cut, asked: { concepts: Array.isArray(raw?.concepts) ? raw.concepts.length : 0, relations: Array.isArray(raw?.relations) ? raw.relations.length : 0 }, droppedItems: ext.droppedItems };
+  if (!ext.concepts.length) throw new Error(`No concept could be backed by a quote from the class text (Gemini proposed ${report.asked.concepts}). Press the button again.`);
   const folder = folders.find((f) => f.id === session.folderId);
-  const wiki = mergeClass(await wikiGet(), ext, { classId: id, classTitle: session.title, subject: folder?.name || "General" });
+  const wiki = mergeClass(await wikiGet(), ext, { classId: id, classTitle: session.title, subject: folder?.name || "General", report });
   await wikiPut(wiki);
-  return { concepts: ext.concepts.length, relations: ext.relations.length, dropped: ext.dropped, cut };
+  return { concepts: ext.concepts.length, relations: ext.relations.length, dropped: ext.dropped, cut, report };
 }
 async function wikiExportZip() { return zipFiles(exportFiles(await wikiGet())); }
 

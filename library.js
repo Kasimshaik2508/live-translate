@@ -1504,7 +1504,21 @@ async function renderWiki() {
   };
   const list = h("div", {}, ...cards());
   wikiPage.replaceChildren(h("div", { class: "lm-wtools" }, pick, build, paste, exp), h("div", { class: "lm-wtools" }, search),
-    h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`), list);
+    h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`), list,
+    ...buildReports(wiki));
+}
+// One folded section per class: how much text was read, how much was kept, and every item that was left out with the reason.
+function buildReports(wiki) {
+  const rows = Object.entries(wiki.classes).filter(([, c]) => c.report);
+  if (!rows.length) return [];
+  return [h("h3", {}, "What was kept and left out"),
+    ...rows.map(([, c]) => {
+      const r = c.report, left = (r.asked.concepts - c.concepts) + (r.asked.relations - c.relations);
+      return h("details", { class: "lm-wmeta" },
+        h("summary", {}, `${c.title}: ${c.concepts} concepts and ${c.relations} links kept, ${Math.max(0, left)} left out (read ${r.lectureLines} lecture lines and ${r.noteLines} note lines)`),
+        r.cut ? h("p", {}, "The class was very long, so only the first part of the lecture lines was read.") : null,
+        ...(r.droppedItems.length ? r.droppedItems.map((d) => h("div", { class: "lm-wquote" }, `${d.kind}: ${d.label} (${d.why})`, h("div", { class: "lm-wmeta" }, d.quote ? `Gemini's quote: "${d.quote}"` : "no quote given"))) : [h("p", {}, "Nothing was left out.")]));
+    })];
 }
 function renderConcept(wiki, id) {
   const api = A(), pg = api.wiki.pageOf(wiki, id), c = pg.concept;
@@ -1517,10 +1531,10 @@ function renderConcept(wiki, id) {
     h("h3", {}, "Links"),
     ...(pg.links.length ? pg.links.map((l) => h("div", {},
       l.outgoing ? [c.name, ` ${WREL[l.type]} `, open(l.other.id)] : [open(l.other.id), ` ${WREL[l.type]} `, c.name],
-      ...l.sources.slice(0, 2).map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${when(s.ts)}`))))) : [h("p", { class: "lm-wmeta" }, "No links yet. They appear when the teacher connects this idea to another one.")]),
+      ...l.sources.slice(0, 2).map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}`))))) : [h("p", { class: "lm-wmeta" }, "No links yet. They appear when the teacher connects this idea to another one.")]),
     ...(pg.elsewhere.length ? [h("p", { class: "lm-wmeta" }, "Same name in other subjects (not merged): ", ...pg.elsewhere.flatMap((o, i) => [i ? ", " : "", open(o.id), ` (${o.subject})`]))] : []),
     h("h3", {}, "Where it came from"),
-    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${when(s.ts)}`))));
+    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}`))));
 }
 
 // ---------- Reminders page ----------
