@@ -24,8 +24,9 @@
 import { GoogleGenAI } from "https://cdn.jsdelivr.net/npm/@google/genai@2.29.1/+esm";
 import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
-  notesPrompt, askPrompt, catchupPrompt, toRow, fromRow, pageAll,
-} from "./notes-core.js?v=9";
+  notesPrompt, askPrompt, catchupPrompt, parseJsonReply, mindMapSvg, toRow, fromRow, pageAll,
+} from "./notes-core.js?v=10";
+import { validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=1";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -742,6 +743,7 @@ async function deleteClass(id) {
   const session = sessions.find((s) => s.id === id);
   if (!session) return;
   clearAway(id);
+  wikiForget(id).catch(() => {}); // the concept wiki drops what only this class taught
   const live = current?.id === id;
   try {
     if (live) {
@@ -1401,6 +1403,56 @@ async function askAbout(ids, question) {
   return { text: await askGeminiWithFiles(prompt, used), files: used.map((f) => f.name) };
 }
 
+// ---------- study aids: study guide, flashcards, mind map ----------
+// Same idea as the questions: send the class material (notes, plus any attached files) and ask for ONE output.
+// The guide is Markdown. Flashcards and the mind map come back as JSON, which the page turns into a card deck
+// and a drawn map. Each costs a single Gemini request.
+const AID_BASE = `You are helping a student study. Use ONLY the class material below. If it does not cover something, leave it out instead of inventing it. Where the notes show a time like (10:42), you may cite it in square brackets like [10:42]; never make a time up.`;
+const AIDS = {
+  guide: { label: "Study guide", rules: `${AID_BASE}
+Write a study guide in Markdown with exactly these sections:
+## Overview
+(3 short sentences: what the class was about)
+## Key terms
+(a bullet list: **term**: one-line meaning)
+## Main ideas
+(a numbered list, each with a one-line explanation and its lecture time when known, like [10:42])
+## Examples and formulas
+(only ones that were actually taught; skip the section if there are none)
+## Practice questions
+(5 questions likely to be asked, each followed by a short answer in italics)
+## Revise first
+(3 bullets: the most important things to go back to)
+Keep it clear and compact.` },
+  cards: { label: "Flashcards", rules: `${AID_BASE}
+Make 10 to 12 flashcards covering the most important facts, terms and ideas. Reply with ONLY a JSON array, no other text: [{"q":"short question","a":"answer in 30 words or fewer"}]` },
+  map: { label: "Mind map", rules: `${AID_BASE}
+Make a mind map of the class. Reply with ONLY JSON, no other text: {"title":"the class topic","children":[{"title":"main branch","children":[{"title":"sub point"}]}]}
+Use 4 to 7 main branches and at most 4 sub points under each. Every title is 2 to 5 words.` },
+};
+async function studyAid(ids, kind) {
+  const aid = AIDS[kind];
+  if (!aid) throw new Error("Unknown study aid.");
+  const ctx = await classContext(ids);
+  if (!ctx.trim()) throw new Error("There are no notes for this yet. Record or write some notes first.");
+  let prompt = `${aid.rules}\n\n=== CLASS MATERIAL ===\n${ctx}${langRule()}`;
+  if (kind === "map") prompt += replyLang().rule ? " Write the mind map titles in the chosen language too, and keep them short." : "";
+  if (kind === "cards") prompt += " (Keep the JSON keys q and a exactly as shown.)";
+  const used = await collectAiFiles(ids);
+  if (used.length) prompt += `\n\nThe student also attached these files: ${used.map((f) => f.name).join(", ")}. They are included with this message and count as class material.`;
+  const raw = used.length ? await askGeminiWithFiles(prompt, used) : await askGemini(prompt);
+  const files = used.map((f) => f.name);
+  if (kind === "guide") return { text: raw, files };
+  if (kind === "cards") {
+    const list = parseJsonReply(raw);
+    const cards = (Array.isArray(list) ? list : list?.cards ?? []).map((c) => ({ q: String(c?.q ?? "").trim(), a: String(c?.a ?? "").trim() })).filter((c) => c.q && c.a).slice(0, 15);
+    if (!cards.length) throw new Error("Gemini did not make any usable flashcards. Press the button again.");
+    return { text: `**Flashcards** (${cards.length}). Tap a card to flip it.`, cards, files };
+  }
+  const tree = parseJsonReply(raw);
+  return { text: "**Mind map** of this class.", svg: mindMapSvg(tree), files };
+}
+
 // ---------- "Explain visually": a plain-language explanation plus a drawn diagram ----------
 // The text model cannot return pictures, but it can WRITE one: an SVG (a picture described as text: boxes,
 // arrows, words). We ask for a short explanation and an SVG after a marker, then check the SVG is safe to show.
@@ -1554,6 +1606,50 @@ function continueClass(id) {
   return "";
 }
 
+
+// ---------- Concept wiki (see wiki-core.js for the rules) ----------
+// WHY a separate database: the wiki lives in its own small IndexedDB ("class-wiki"), so the notes database and its
+// versions are untouched, and removing the whole feature later is just deleting this database.
+// The wiki is stored on this device, one record per signed-in user (userKey) so two accounts never mix.
+let wikiDb = null;
+const wikiOpen = () => (wikiDb ??= new Promise((resolve, reject) => {
+  const o = indexedDB.open("class-wiki", 1);
+  o.onupgradeneeded = () => o.result.createObjectStore("wiki");
+  o.onsuccess = () => resolve(o.result);
+  o.onerror = () => reject(o.error);
+}));
+const wikiKey = () => (store === cloud ? String(activeUserId) : "device");
+async function wikiGet() {
+  const db = await wikiOpen();
+  const rec = await new Promise((res, rej) => { const r = db.transaction("wiki").objectStore("wiki").get(wikiKey()); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return rec ?? emptyWiki();
+}
+async function wikiPut(w) {
+  const db = await wikiOpen();
+  await new Promise((res, rej) => { const tx = db.transaction("wiki", "readwrite"); tx.objectStore("wiki").put(w, wikiKey()); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  document.dispatchEvent(new CustomEvent("cn-change"));
+}
+async function wikiForget(id) { await wikiPut(removeClass(await wikiGet(), id)); }
+const WIKI_MAX_CHARS = 60000; // about 15k tokens of lecture lines per request
+// Read one class's lecture lines, ask Gemini for concepts, keep only what passes the checks, add it to the wiki.
+async function wikiBuildClass(id) {
+  const session = sessions.find((s) => s.id === id);
+  if (!session) throw new Error("That class is not available.");
+  const chunks = await dbBySession("chunks", id);
+  const lines = chunks.map((c) => ({ ts: c.ts, text: String(c.text ?? "") })).filter((l) => l.text.trim());
+  if (!lines.length) throw new Error("This class has no lecture lines saved yet, so there is nothing to build concepts from.");
+  let material = transcriptText(chunks), cut = false;
+  if (material.length > WIKI_MAX_CHARS) { material = material.slice(0, WIKI_MAX_CHARS); cut = true; }
+  const raw = parseJsonReply(await askGemini(extractionPrompt(material)));
+  const ext = validateExtraction(raw, lines);
+  if (!ext.concepts.length) throw new Error("No concept could be backed by a quote from the lecture. Press the button again, or record more of the class first.");
+  const folder = folders.find((f) => f.id === session.folderId);
+  const wiki = mergeClass(await wikiGet(), ext, { classId: id, classTitle: session.title, subject: folder?.name || "General" });
+  await wikiPut(wiki);
+  return { concepts: ext.concepts.length, relations: ext.relations.length, dropped: ext.dropped, cut };
+}
+async function wikiExportZip() { return zipFiles(exportFiles(await wikiGet())); }
+
 window.cnApi = {
   get sessions() { return sessions; },
   get folders() { return folders; },
@@ -1566,11 +1662,12 @@ window.cnApi = {
   get userKey() { return store === cloud ? String(activeUserId) : "device"; },
   get where() { return store === cloud ? "your online account" : "this device"; },
   startInFolder,
+  wiki: { get: wikiGet, build: wikiBuildClass, forget: wikiForget, exportZip: wikiExportZip, pageOf, listConcepts },
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
   coach: coachTurn,
   langs: LANGS, get replyLang() { return replyLangId; }, setReplyLang,
-  explain: explainVisually,
+  explain: explainVisually, studyAid,
   files: filesOf, filesIn, addFile, fileToNotes, canReadFile: (f) => READABLE.test(f.mime), fileUrl, removeFile, FILE_MAX, ONLINE_MAX, storageUsage, get lastAddWasDevice() { return lastAddWasDevice; },
   catchUp: catchUpClass, catchUpRange, catchUpGaps, awayGaps, awayOpen, markAway, markBack, clearAway, updateNotes: updateNotesNow, exportMarkdown, continueClass,
   rename: renameClass, remove: deleteClass,

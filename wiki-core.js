@@ -1,0 +1,225 @@
+// =====================================================================================
+// wiki-core.js: the concept wiki's brain. Pure functions only (no page, no database, no Gemini),
+// so every rule here can be tested with plain data.
+//
+// WHY it exists: Gemini reads a class and proposes concepts and how they connect. Gemini can be wrong
+// or invent things, so NOTHING it says is stored unless it passes the checks in validateExtraction:
+//   - every concept and every relation must carry a QUOTE, and that quote must really appear in the
+//     class text (we look it up ourselves; we do not trust Gemini's word that it is there);
+//   - relation types come from a fixed list of six;
+//   - all text is clipped and kept as plain text (the page escapes it when drawing, see library.js).
+// A fact is stored together with its evidence (class, lecture time, quote), so the wiki can always
+// show WHY it believes something, and a class can be removed again without leaving junk behind.
+// =====================================================================================
+
+export const REL_TYPES = {
+  "is-a": "is a kind of",
+  "part-of": "is part of",
+  "prerequisite-of": "is needed to understand",
+  "contrasts-with": "contrasts with",
+  "example-of": "is an example of",
+  "used-in": "is used in",
+};
+const SYMMETRIC = new Set(["contrasts-with"]);
+
+const clip = (t, n) => { t = String(t ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+
+// Names compare by this key: lower case, accents folded, punctuation gone, leading "the/a/an" dropped.
+// "Gradient Descent", "gradient-descent" and "The Gradient Descent" all become "gradient descent".
+export function nameKey(name) {
+  return String(name ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^(the|a|an) /, "").trim();
+}
+// The same idea for matching quotes against the lecture text (spaces and punctuation do not matter).
+const textKey = (t) => String(t ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+// Find a quote in the lecture lines. Returns the lecture time of the first line that holds it, or null.
+// lines = [{ts, text}]. A quote may run over two neighbouring lines, so we also try joined pairs.
+export function locateQuote(quote, lines) {
+  const q = textKey(quote);
+  if (q.length < 12) return null; // too short to prove anything
+  const keys = lines.map((l) => textKey(l.text));
+  const one = keys.findIndex((k) => k.includes(q));
+  if (one >= 0) return lines[one].ts;
+  for (let i = 0; i + 1 < keys.length; i++) if ((keys[i] + " " + keys[i + 1]).includes(q)) return lines[i].ts;
+  return null;
+}
+
+// Check Gemini's reply. Never throws on bad items; drops them and counts what was dropped.
+// raw = the parsed JSON {concepts:[{name,definition,quote}], relations:[{from,to,type,quote}]}.
+export function validateExtraction(raw, lines) {
+  const out = { concepts: [], relations: [], dropped: { concepts: 0, relations: 0 } };
+  const byKey = new Map();
+  const list = Array.isArray(raw?.concepts) ? raw.concepts.slice(0, 60) : [];
+  for (const c of list) {
+    const name = clip(c?.name, 60), key = nameKey(name);
+    const quote = clip(c?.quote, 300);
+    const ts = key ? locateQuote(quote, lines) : null;
+    if (!key || ts === null || byKey.has(key)) { out.dropped.concepts++; continue; }
+    const concept = { name, key, definition: clip(c?.definition, 240), quote, ts };
+    byKey.set(key, concept);
+    out.concepts.push(concept);
+  }
+  const rels = Array.isArray(raw?.relations) ? raw.relations.slice(0, 120) : [];
+  const seen = new Set();
+  for (const r of rels) {
+    const from = byKey.get(nameKey(r?.from)), to = byKey.get(nameKey(r?.to)), type = String(r?.type ?? "");
+    const quote = clip(r?.quote, 300);
+    const ts = locateQuote(quote, lines);
+    if (!from || !to || from === to || !REL_TYPES[type] || ts === null) { out.dropped.relations++; continue; }
+    let [a, b] = [from.key, to.key];
+    if (SYMMETRIC.has(type) && a > b) [a, b] = [b, a]; // "A contrasts with B" is the same fact as "B contrasts with A"
+    const id = `${a}|${type}|${b}`;
+    if (seen.has(id)) { out.dropped.relations++; continue; }
+    seen.add(id);
+    out.relations.push({ from: a, to: b, type, quote, ts });
+  }
+  return out;
+}
+
+// ---------- the wiki itself: { concepts: {subjectKey|nameKey: {...}}, relations: {id: {...}}, classes: {id: {...}} } ----------
+export const emptyWiki = () => ({ v: 1, concepts: {}, relations: {}, classes: {} });
+const cid = (subject, key) => `${nameKey(subject) || "general"}::${key}`;
+
+// Add one class's validated extraction. Merging rule: SAME subject and SAME name key = same concept (its evidence grows);
+// anything else stays separate. Re-adding the same class first removes that class's old evidence, so it never doubles up.
+export function mergeClass(wiki, ext, { classId, classTitle, subject }) {
+  const w = removeClass(wiki, classId);
+  const subj = clip(subject, 60) || "General";
+  const stamp = Date.now();
+  for (const c of ext.concepts) {
+    const id = cid(subj, c.key);
+    const cur = (w.concepts[id] ??= { id, name: c.name, subject: subj, definition: c.definition, sources: [], created: stamp });
+    if (!cur.definition && c.definition) cur.definition = c.definition;
+    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: c.ts, quote: c.quote });
+    cur.updated = stamp;
+  }
+  for (const r of ext.relations) {
+    const a = cid(subj, r.from), b = cid(subj, r.to);
+    const id = `${a}|${r.type}|${b}`;
+    const cur = (w.relations[id] ??= { id, from: a, to: b, type: r.type, sources: [] });
+    cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: r.ts, quote: r.quote });
+  }
+  w.classes[classId] = { title: clip(classTitle, 80), subject: subj, at: stamp, concepts: ext.concepts.length, relations: ext.relations.length };
+  return w;
+}
+
+// Take one class back out. Concepts and relations left with no evidence disappear. This is what makes the wiki safe to grow.
+export function removeClass(wiki, classId) {
+  const w = structuredClone(wiki ?? emptyWiki());
+  for (const kind of ["concepts", "relations"]) {
+    for (const [id, item] of Object.entries(w[kind])) {
+      item.sources = item.sources.filter((s) => s.classId !== classId);
+      if (!item.sources.length) delete w[kind][id];
+    }
+  }
+  for (const [id, r] of Object.entries(w.relations)) if (!w.concepts[r.from] || !w.concepts[r.to]) delete w.relations[id];
+  delete w.classes[classId];
+  return w;
+}
+
+// Concepts with the same name in another subject: shown as a hint, never merged automatically.
+export function sameNameElsewhere(wiki, concept) {
+  const key = concept.id.split("::")[1];
+  return Object.values(wiki.concepts).filter((c) => c.id !== concept.id && c.id.split("::")[1] === key);
+}
+
+// Everything the wiki says about one concept: the concept, its links in both directions (backlinks included).
+export function pageOf(wiki, id) {
+  const concept = wiki.concepts[id];
+  if (!concept) return null;
+  const links = Object.values(wiki.relations).filter((r) => r.from === id || r.to === id).map((r) => {
+    const outgoing = r.from === id;
+    const other = wiki.concepts[outgoing ? r.to : r.from];
+    return { id: r.id, type: r.type, outgoing, other, sources: r.sources, label: outgoing || SYMMETRIC.has(r.type) ? REL_TYPES[r.type] : `${REL_TYPES[r.type]} (this one is the target)` };
+  });
+  return { concept, links, elsewhere: sameNameElsewhere(wiki, concept) };
+}
+
+// A short list for the Concepts screen: most-evidenced first.
+export function listConcepts(wiki, query = "") {
+  const q = nameKey(query);
+  return Object.values(wiki.concepts).filter((c) => !q || nameKey(c.name).includes(q))
+    .sort((a, b) => b.sources.length - a.sources.length || a.name.localeCompare(b.name));
+}
+
+// ---------- the extraction prompt ----------
+export function extractionPrompt(material) {
+  return `You build a study wiki from ONE class. Read the lecture lines below (each starts with its time in brackets) and list the concepts the teacher actually taught, and how they connect.
+Reply with ONLY JSON, no other text:
+{"concepts":[{"name":"concept name in English, 1 to 4 words","definition":"one plain sentence, max 30 words","quote":"an EXACT copy of 6 to 25 words from the lecture lines that shows the teacher teaching this"}],
+"relations":[{"from":"concept name","to":"concept name","type":"is-a | part-of | prerequisite-of | contrasts-with | example-of | used-in","quote":"an EXACT copy of 6 to 25 words from the lecture lines that states this link"}]}
+Rules:
+- Use only what the teacher said. Never add facts from your own knowledge. If you are unsure of a link, leave it out.
+- Names in English even if the lecture mixes Hindi and English (Hinglish). Quotes stay exactly as spoken, in the original words, without the [time] prefix.
+- 8 to 25 concepts, only the important ones. Use one name per idea (not "GD" in one place and "Gradient Descent" in another).
+- A relation's "from" and "to" must be names you listed under concepts. Only these six types are allowed.
+- Every quote must be copied word for word. A quote that is not in the lecture will be thrown away.
+
+=== LECTURE LINES ===
+${material}`;
+}
+
+// ---------- export: plain Markdown files + one JSON index, so any agent can read the wiki ----------
+const mdSafe = (t) => String(t ?? "").replace(/[\[\]|#`]/g, "").replace(/\s+/g, " ").trim();
+// File names keep only letters, digits and hyphens, so a strange concept name can never make a strange file name.
+const slugOf = (t) => nameKey(t).replace(/ /g, "-").replace(/[^\p{L}\p{N}-]/gu, "").slice(0, 60) || "x";
+
+export function exportFiles(wiki) {
+  const files = {};
+  const index = { version: 1, note: "Each concept has evidence (class, lecture time, exact quote). Relation types: " + Object.keys(REL_TYPES).join(", "), concepts: [], relations: [] };
+  const used = new Set();
+  const fileOf = (c) => { // one file per concept; if two concepts would share a name, a number keeps them apart
+    let f = `${slugOf(c.subject)}/${slugOf(c.name)}`, n = 2;
+    while (used.has(f)) f = `${slugOf(c.subject)}/${slugOf(c.name)}-${n++}`;
+    return f + ".md";
+  };
+  const names = new Map();
+  for (const c of Object.values(wiki.concepts)) { let f = fileOf(c); used.add(f.slice(0, -3)); names.set(c.id, f); }
+  for (const c of Object.values(wiki.concepts)) {
+    const page = pageOf(wiki, c.id);
+    const lines = [`# ${mdSafe(c.name)}`, "", `Subject: ${mdSafe(c.subject)}`, "", c.definition ? mdSafe(c.definition) : "(no definition)", "", "## Links"];
+    if (!page.links.length) lines.push("- (none yet)");
+    for (const l of page.links) lines.push(`- ${l.outgoing ? mdSafe(c.name) : mdSafe(l.other.name)} ${REL_TYPES[l.type]} ${l.outgoing ? mdSafe(l.other.name) : mdSafe(c.name)}: [[${mdSafe(l.other.name)}]]`);
+    lines.push("", "## Evidence");
+    for (const s of c.sources) lines.push(`- ${mdSafe(s.classTitle)}, "${mdSafe(s.quote)}"`);
+    files[names.get(c.id)] = lines.join("\n") + "\n";
+    index.concepts.push({ id: c.id, name: c.name, subject: c.subject, definition: c.definition, file: names.get(c.id), evidence: c.sources });
+  }
+  for (const r of Object.values(wiki.relations)) index.relations.push({ from: r.from, to: r.to, type: r.type, evidence: r.sources });
+  files["index.json"] = JSON.stringify(index, null, 2);
+  files["README.md"] = "# Class wiki export\n\nOne Markdown file per concept, grouped by subject, with [[links]]. `index.json` lists every concept and relation with its evidence (class, lecture time, exact quote). Facts without evidence are never exported.\n";
+  return files;
+}
+
+// ---------- a tiny ZIP writer (no compression), so "Export wiki" needs no library ----------
+// A zip is: for each file a local header + its bytes, then a table of contents (central directory), then an end marker.
+// Method 0 = "stored" (bytes kept as they are). The CRC-32 is a checksum of each file that unzip tools verify.
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+export function zipFiles(files) {
+  const enc = new TextEncoder(), chunks = [], central = [];
+  let offset = 0;
+  const push = (u8) => { chunks.push(u8); offset += u8.length; };
+  for (const [name, text] of Object.entries(files)) {
+    const nameB = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true); // 0x0800 = names are UTF-8
+    local.setUint32(14, crc, true); local.setUint32(18, data.length, true); local.setUint32(22, data.length, true); local.setUint16(26, nameB.length, true);
+    const start = offset;
+    push(new Uint8Array(local.buffer)); push(nameB); push(data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nameB.length, true); c.setUint32(42, start, true);
+    central.push(new Uint8Array(c.buffer), nameB);
+  }
+  const cdStart = offset;
+  for (const part of central) push(part);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, central.length / 2, true); end.setUint16(10, central.length / 2, true);
+  end.setUint32(12, offset - cdStart, true); end.setUint32(16, cdStart, true);
+  push(new Uint8Array(end.buffer));
+  const out = new Uint8Array(offset); let p = 0;
+  for (const part of chunks) { out.set(part, p); p += part.length; }
+  return out;
+}

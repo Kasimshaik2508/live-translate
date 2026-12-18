@@ -146,6 +146,7 @@ Rules:
 - Group by topic using "##" headings, then short bullet points. Bold the key terms.
 ${focus}
 - Write ONLY what ${speaker} actually said. Do not add outside knowledge and do not invent anything.
+- End each bullet with the time it was said in round brackets, like (10:42), copied from the time at the start of the transcript line it came from. If a bullet joins several lines, use the first line's time. Never make a time up.
 - Skip small talk and repeated filler.
 - If the topic continues from the previous notes, continue under the same heading name instead of repeating the whole heading.
 - Output only the notes, nothing else.
@@ -167,6 +168,8 @@ What the notes say about this. If the class notes do not cover it, say so plainl
 **Beyond the class**
 Extra explanation from general knowledge that helps answer the question. This part was NOT said in class — keep it clearly separate, accurate and short.
 
+When a point under "From class" comes from a bullet that ends with a time like (10:42), end that sentence with the same time in square brackets, like [10:42], so the student can check it. Use only times that appear in the notes. Never invent a time, and put none under "Beyond the class".
+
 Keep the whole answer clear and concise.
 
 CLASS NOTES:
@@ -183,4 +186,60 @@ Summarise what was taught, in English, as short bullet points in the order it ha
 
 TRANSCRIPT:
 ${transcript}`;
+}
+
+// ---------- study aids: parsing the model's JSON and drawing a mind map ----------
+// WHY we draw the mind map ourselves: if Gemini drew the SVG, boxes would overlap and some would run off the
+// edge. Instead Gemini only returns the OUTLINE (a tree of short titles) and this code does the layout, so the
+// picture is always neat and always safe (we escape every title; nothing from the model is pasted in as markup).
+
+// Pull the first JSON object/array out of a reply (models sometimes wrap it in ``` fences or add a sentence).
+export function parseJsonReply(raw) {
+  const text = String(raw ?? "").replace(/```(?:json)?/gi, "");
+  const a = text.search(/[\[{]/);
+  if (a < 0) throw new Error("Gemini did not send a list I could read. Press the button again.");
+  const close = text[a] === "[" ? "]" : "}";
+  const b = text.lastIndexOf(close);
+  if (b < a) throw new Error("Gemini's reply was cut off. Press the button again.");
+  try { return JSON.parse(text.slice(a, b + 1)); }
+  catch { throw new Error("Gemini's reply was not in the right format. Press the button again."); }
+}
+
+const MAP_COLOURS = [["#e0e7ff", "#6366f1"], ["#dcfce7", "#22a05a"], ["#fef3c7", "#d9930d"], ["#fce7f3", "#d6417f"], ["#cffafe", "#0e9bb5"], ["#ede9fe", "#7c4fe0"], ["#ffedd5", "#e0742a"], ["#e2e8f0", "#64748b"]];
+const escXml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clipText = (t, n) => { t = String(t ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+// Rough text width at 16px: wide scripts (Telugu, Hindi…) take more room than Latin letters.
+const textWidth = (t) => [...t].reduce((w, ch) => w + (ch > "\u0900" ? 15 : 8.6), 0);
+
+export function mindMapSvg(tree) {
+  const root = { t: clipText(tree?.title, 34) || "Class", kids: (Array.isArray(tree?.children) ? tree.children : []).slice(0, 8).map((b) => ({
+    t: clipText(b?.title, 30), kids: (Array.isArray(b?.children) ? b.children : []).slice(0, 6).map((c) => ({ t: clipText(c?.title, 36) })).filter((c) => c.t) })).filter((b) => b.t) };
+  const ROW = 42, PAD = 24, GAP = 64, BOX = 32;
+  let row = 0;
+  for (const b of root.kids) {
+    if (b.kids.length) { for (const c of b.kids) c.y = PAD + (row++) * ROW + BOX / 2; b.y = (b.kids[0].y + b.kids.at(-1).y) / 2; }
+    else b.y = PAD + (row++) * ROW + BOX / 2;
+  }
+  if (!root.kids.length) row = 1;
+  root.y = root.kids.length ? (root.kids[0].y + root.kids.at(-1).y) / 2 : PAD + BOX / 2;
+  const w = (t) => Math.round(textWidth(t) + 30);
+  const rw = w(root.t), bw = Math.max(0, ...root.kids.map((b) => w(b.t))), cw = Math.max(0, ...root.kids.flatMap((b) => b.kids.map((c) => w(c.t))));
+  const x0 = PAD, x1 = x0 + rw + GAP, x2 = x1 + bw + (cw ? GAP : 0);
+  const width = (cw ? x2 + cw : bw ? x1 + bw : x0 + rw) + PAD, height = PAD * 2 + Math.max(1, row) * ROW - (ROW - BOX);
+  const link = (xa, ya, xb, yb, colour) => { const m = (xa + xb) / 2; return `<path d="M${xa} ${ya} C${m} ${ya} ${m} ${yb} ${xb} ${yb}" fill="none" stroke="${colour}" stroke-width="2.5" stroke-linecap="round"/>`; };
+  const box = (x, y, wd, text, fill, stroke, ink, bold) =>
+    `<rect x="${x}" y="${y - BOX / 2}" width="${wd}" height="${BOX}" rx="16" fill="${fill}" stroke="${stroke}" stroke-width="2"/><text x="${x + wd / 2}" y="${y + 5.5}" text-anchor="middle" font-family="sans-serif" font-size="16"${bold ? ' font-weight="700"' : ""} fill="${ink}">${escXml(text)}</text>`;
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="18" fill="#ffffff"/>`;
+  root.kids.forEach((b, i) => {
+    const [fill, stroke] = MAP_COLOURS[i % MAP_COLOURS.length];
+    out += link(x0 + rw, root.y, x1, b.y, stroke);
+    for (const c of b.kids) out += link(x1 + bw, b.y, x2, c.y, stroke);
+  });
+  root.kids.forEach((b, i) => {
+    const [fill, stroke] = MAP_COLOURS[i % MAP_COLOURS.length];
+    out += box(x1, b.y, bw, b.t, fill, stroke, "#1b1b2f", true);
+    for (const c of b.kids) out += box(x2, c.y, cw, c.t, "#ffffff", stroke, "#1b1b2f", false);
+  });
+  out += box(x0, root.y, rw, root.t, "#4f46e5", "#4338ca", "#ffffff", true);
+  return out + "</svg>";
 }

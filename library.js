@@ -37,6 +37,7 @@ const ICON = {
   live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15z"/><path d="M18.5 11.5a6.5 6.5 0 0 1-13 0M12 18v3"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   reminders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+  concepts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 7l7.4.7M7.3 8.2l3.4 7.6M16.8 10.2l-3.4 5.6"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
@@ -89,11 +90,21 @@ css.textContent = `
 
   /* ---- which page shows ---- */
   body[data-page=notes] #app, body[data-page=notes] #setup, body[data-page=notes] #cn, body[data-page=notes] #installHint,
-  body[data-page=reminders] #app, body[data-page=reminders] #setup, body[data-page=reminders] #cn, body[data-page=reminders] #installHint { display: none !important; }
+  body[data-page=reminders] #app, body[data-page=reminders] #setup, body[data-page=reminders] #cn, body[data-page=reminders] #installHint,
+  body[data-page=concepts] #app, body[data-page=concepts] #setup, body[data-page=concepts] #cn, body[data-page=concepts] #installHint { display: none !important; }
   body[data-page=reminders] #notesPage, body:not([data-page=reminders]) #remindersPage { display: none !important; }
+  body[data-page=concepts] #notesPage, body[data-page=concepts] #remindersPage, body:not([data-page=concepts]) #conceptsPage { display: none !important; }
   body[data-page=live] #notesPage { display: none !important; }
   body[data-page=notes] main { max-width: 1280px; }
-  body[data-page=reminders] main { max-width: 860px; }
+  body[data-page=reminders] main, body[data-page=concepts] main { max-width: 860px; }
+  .lm-wtools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .lm-wtools select, .lm-wtools input { min-height: 40px; }
+  .lm-wtools input { flex: 1 1 160px; }
+  .lm-ccard { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line, rgba(128,128,128,.25)); color: inherit; }
+  .lm-ccard small, .lm-wmeta { color: var(--muted); font-size: 13px; }
+  .lm-wlink { display: inline; padding: 0; min-height: 0; background: none; border: 0; color: var(--accent, #6366f1); text-decoration: underline; font: inherit; }
+  .lm-wquote { margin: 4px 0 10px; padding: 6px 10px; border-left: 3px solid var(--line, rgba(128,128,128,.4)); font-size: 14px; }
+  .lm-wpage h3 { margin: 16px 0 6px; }
   @media (min-width: 1060px) {
     body[data-page=notes] main:has(#cn:not([hidden])) { display: block; }
   }
@@ -166,6 +177,17 @@ css.textContent = `
   .lm-sub { margin: 14px 0 6px; font-size: .88rem; color: var(--muted); }
   .lm-addto { width: 100%; justify-content: flex-start; text-align: left; margin-bottom: 6px; }
   .lm-addto small { margin-left: auto; color: var(--muted); }
+  .lm-cite { display: inline-block; margin: 0 2px; padding: 0 7px; min-height: 0; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; line-height: 20px; cursor: pointer; vertical-align: baseline; }
+  span.lm-cite { cursor: default; }
+  .lm-srclines { max-height: 50vh; overflow: auto; margin: 6px 0; }
+  .lm-srclines p { margin: 6px 0; }
+  .lm-cardbox { margin-top: 10px; max-width: 520px; }
+  .lm-card { display: block; width: 100%; min-height: 150px; padding: 18px; border-radius: 16px; border: 2px solid var(--accent); background: var(--accent-soft); color: inherit; text-align: center; cursor: pointer; font-size: 18px; }
+  .lm-card.flip { background: var(--panel); }
+  .lm-cardface { display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; min-height: 112px; }
+  .lm-cardface small { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+  .lm-cardface .lm-cardhint { text-transform: none; letter-spacing: 0; font-weight: 500; opacity: .65; }
+  .lm-cardbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   #lmAway { position: fixed; right: 16px; bottom: 16px; z-index: 40; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--panel); color: var(--accent); border: 1.5px solid var(--accent); font-weight: 700; box-shadow: 0 4px 16px rgb(0 0 0 / .18); }
   #lmAway.away { background: var(--live); color: #fff; border-color: var(--live); }
   #lmAway[hidden] { display: none; }
@@ -434,6 +456,7 @@ const sessionById = (id) => A().sessions.find((s) => s.id === id);
 const PAGES = {
   notes: { label: "Class notes", sub: "Your classes, folders and questions", title: "Class notes" },
   live: { label: "Live translation", sub: "with class", title: "Live translation", subtitle: "Real-time translation for any class or meeting" },
+  concepts: { label: "Concepts", sub: "Your wiki across all classes", title: "Concepts" },
   reminders: { label: "Reminders", sub: "Homework and things to revisit", title: "Reminders" },
 };
 const nav = h("nav", { id: "lmNav", "aria-label": "Main" },
@@ -464,11 +487,12 @@ function setPage(page, { remember = true } = {}) {
     if (b.dataset.page === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   const head = $("header h1"), sub = $("header .brand small");
-  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : "ClassEcho";
-  if (sub) sub.textContent = page === "notes" ? "Your classes, folders and questions" : page === "reminders" ? "Homework and things to revisit, picked up from your classes" : PAGES.live.subtitle;
-  document.title = page === "notes" ? "Class notes · ClassEcho" : page === "reminders" ? "Reminders · ClassEcho" : "ClassEcho";
+  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : page === "concepts" ? "Concepts" : "ClassEcho";
+  if (sub) sub.textContent = page === "notes" ? "Your classes, folders and questions" : page === "reminders" ? "Homework and things to revisit, picked up from your classes" : page === "concepts" ? "Concepts and how they connect, with the lecture quote behind each" : PAGES.live.subtitle;
+  document.title = page === "notes" ? "Class notes · ClassEcho" : page === "reminders" ? "Reminders · ClassEcho" : page === "concepts" ? "Concepts · ClassEcho" : "ClassEcho";
   if (page === "notes") renderAll();
   if (page === "reminders") renderReminders();
+  if (page === "concepts") renderWiki();
   scrollTo({ top: 0 });
 }
 $("#settingsBtn")?.addEventListener("click", () => setPage("live", { remember: false })); // the key screen lives on the Live page
@@ -488,6 +512,8 @@ const page = h("section", { id: "notesPage", "data-view": "list", hidden: false 
 $("main").append(page);
 const remPage = h("section", { id: "remindersPage", "aria-label": "Reminders" });
 $("main").append(remPage);
+const wikiPage = h("section", { id: "conceptsPage", "aria-label": "Concepts", class: "lm-wpage" });
+$("main").append(wikiPage);
 
 // ---------- left: library ----------
 function renderList() {
@@ -871,20 +897,83 @@ function msgNode(m) {
     if (t === "from class") { b.className = "lm-tag from"; b.textContent = "From class"; }
     else if (t === "beyond the class") { b.className = "lm-tag beyond"; b.textContent = "Beyond the class"; }
   }
-  if (m.svg) body.append(visualNode(m.svg));
+  if (m.svg) body.append(visualNode(m.svg, m.mapTitle ? "mind-map.png" : "explanation.png", m.mapTitle ? "Mind map of the class" : undefined));
+  if (m.cards) body.append(cardsNode(m.cards));
+  if (!m.error && m.role === "assistant") linkTimes(body);
   return h("div", { class: "lm-a" }, h("div", { class: "lm-av" }, icon("spark")), body);
 }
 
+// ---------- lecture-time citations ----------
+// Notes and answers carry the time something was said, like [10:42]. Here each one becomes a small button;
+// pressing it opens the saved transcript around that time so you can check what the teacher really said.
+function linkTimes(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement.closest("button, svg, .lm-cardbox") ? NodeFilter.FILTER_REJECT : /[\[(]\d{1,2}:\d{2}[\])]/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const n of nodes) {
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    n.nodeValue.replace(/[\[(](\d{1,2}:\d{2})[\])]/g, (m, t, at) => {
+      frag.append(document.createTextNode(n.nodeValue.slice(last, at)));
+      frag.append(h("button", { type: "button", class: "lm-cite", title: "Show what was said at this time", onclick: () => showSource(t) }, t));
+      last = at + m.length; return m;
+    });
+    frag.append(document.createTextNode(n.nodeValue.slice(last)));
+    n.replaceWith(frag);
+  }
+}
+async function showSource(time) {
+  const api = A(), s = S.sel != null ? sessionById(S.sel) : null;
+  if (!s) return;
+  const [hh, mm] = time.split(":").map(Number), target = hh * 60 + mm;
+  const ids = scopeIds(s);
+  const groups = [];
+  for (const id of ids) {
+    const chunks = (await api.chunksFor(id)).filter((c) => { const d = new Date(c.ts); return Math.abs(d.getHours() * 60 + d.getMinutes() - target) <= 2; });
+    if (chunks.length) groups.push({ title: sessionById(id)?.title ?? "Class", chunks: chunks.sort((a, b) => a.ts - b.ts) });
+  }
+  await dialog((dlg, finish) => {
+    dlg.append(h("h3", {}, `What was said around ${time}`),
+      h("p", { class: "lm-cmeta" }, "Saved transcript lines from 2 minutes before to 2 minutes after. Speech recognition can make small mistakes."),
+      ...(groups.length ? groups.flatMap((g) => [
+        ids.length > 1 ? h("p", {}, h("b", {}, g.title)) : "",
+        h("div", { class: "lm-srclines" }, ...g.chunks.map((c) => h("p", {}, h("span", { class: "lm-cite" }, hhmm(new Date(c.ts))), " ", c.text))),
+      ]) : [h("p", {}, "No saved transcript was found near that time. The notes may come from a file you attached, or the line was not saved.")]),
+      h("div", { class: "lm-acts" }, h("button", { type: "button", onclick: () => finish(true) }, "Close")));
+  });
+}
+
+// ---------- flashcards ----------
+// One card at a time. Tap to flip between question and answer; Back / Next to move; Shuffle to mix the deck.
+function cardsNode(cards) {
+  let order = cards.map((_, i) => i), at = 0, flipped = false;
+  const front = h("div", { class: "lm-cardface" }), count = h("span", { class: "lm-cmeta" });
+  const card = h("button", { type: "button", class: "lm-card", "aria-live": "polite", onclick: () => { flipped = !flipped; draw(); } }, front);
+  const draw = () => {
+    const c = cards[order[at]];
+    card.classList.toggle("flip", flipped);
+    front.replaceChildren(h("small", {}, flipped ? "Answer" : "Question"), h("div", {}, flipped ? c.a : c.q), h("small", { class: "lm-cardhint" }, flipped ? "Tap to see the question" : "Tap to see the answer"));
+    count.textContent = `${at + 1} / ${order.length}`;
+  };
+  const go = (d) => { at = (at + d + order.length) % order.length; flipped = false; draw(); };
+  const shuffle = () => { order = order.map((i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); at = 0; flipped = false; draw(); };
+  draw();
+  return h("div", { class: "lm-cardbox" }, card,
+    h("div", { class: "lm-cardbar" },
+      h("button", { type: "button", class: "secondary small", onclick: () => go(-1) }, "Back"), count,
+      h("button", { type: "button", class: "secondary small", onclick: () => go(1) }, "Next"),
+      h("button", { type: "button", class: "secondary small", onclick: shuffle }, "Shuffle")));
+}
+
 // A drawn explanation: shown as an image (an <img> never runs scripts), with a button to save it as a PNG.
-function visualNode(svg) {
+function visualNode(svg, fileName = "explanation.png", alt = "Diagram explaining the answer") {
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  const img = h("img", { class: "lm-visual", src: url, alt: "Diagram explaining the answer", loading: "lazy" });
+  const img = h("img", { class: "lm-visual", src: url, alt, loading: "lazy" });
   const save = h("button", { type: "button", class: "secondary small", onclick: () => {
     const im = new Image();
     im.onload = () => {
       const c = document.createElement("canvas"); c.width = 1800; c.height = Math.round(1800 * (im.height || 560) / (im.width || 900));
       const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
-      c.toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "explanation.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+      c.toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
     };
     im.src = url;
   } }, "Save image");
@@ -1040,6 +1129,9 @@ const QUICK = [
   { label: "What did I miss", hint: "The times you were away, or a time you choose", special: "catchup" },
   { label: "Explain visually", hint: "A simple explanation with a diagram", special: "visual" },
   { label: "Talk it through", hint: "A spoken Q&A with a score at the end", special: "talk" },
+  { label: "Study guide", hint: "Overview, key terms, practice questions", special: "guide" },
+  { label: "Flashcards", hint: "Flip cards to test yourself", special: "cards" },
+  { label: "Mind map", hint: "The class as a map of ideas", special: "map" },
 ];
 
 async function send(text, quick = null) {
@@ -1063,6 +1155,9 @@ async function send(text, quick = null) {
       const topic = quick?.special === "visual" ? `Explain the most important idea of this class so I can understand it easily.` : (history ? `Earlier in this chat:\n${history}\n\n` : "") + text;
       const res = await api.explain(ids, topic);
       reply = { role: "assistant", text: res.text + (res.note ? `\n\n${res.note}` : ""), svg: res.svg || undefined };
+    } else if (["guide", "cards", "map"].includes(quick?.special)) {
+      const res = await api.studyAid(scopeIds(s), quick.special);
+      reply = { role: "assistant", text: res.text + (res.files.length ? `\n\nUsed attached file${res.files.length === 1 ? "" : "s"}: ${res.files.join(", ")}` : ""), svg: res.svg || undefined, cards: res.cards || undefined, mapTitle: quick.special === "map" ? "Mind map" : undefined };
     } else if (quick?.special === "catchup") {
       if (quick.gaps) reply = { role: "assistant", text: `**The times you were away**\n${await api.catchUpGaps(id)}` };
       else if (quick.from) reply = { role: "assistant", text: `**From class** (${hhmm(new Date(quick.from))}–${hhmm(new Date(quick.to))})\n${await api.catchUpRange(id, quick.from, quick.to)}` };
@@ -1339,6 +1434,67 @@ document.addEventListener("cn-change", () => {
   }, 60);
 });
 
+
+// ---------- Concepts page (the wiki) ----------
+// Everything shown here is plain text set with textContent (via h), never as HTML, so a strange concept name
+// from the model can never run as markup. Each concept shows the class, lecture time and exact quote behind it.
+S.wid = null; S.wq = ""; S.wbusy = false;
+const WREL = { "is-a": "is a kind of", "part-of": "is part of", "prerequisite-of": "is needed to understand", "contrasts-with": "contrasts with", "example-of": "is an example of", "used-in": "is used in" };
+async function renderWiki() {
+  if (S.page !== "concepts") return;
+  const api = A(); if (!api?.wiki) { wikiPage.replaceChildren(h("div", { class: "lm-blank" }, h("p", {}, "The wiki is not available yet."))); return; }
+  let wiki; try { wiki = await api.wiki.get(); } catch (err) { fail(err); return; }
+  if (S.page !== "concepts") return;
+  if (S.wid && wiki.concepts[S.wid]) return renderConcept(wiki, S.wid);
+  S.wid = null;
+  const done = new Set(Object.keys(wiki.classes).map(Number));
+  const ended = api.sessions.filter((s) => s.endedAt || s.id !== api.recordingId).slice().sort(byNewest);
+  const pick = h("select", { "aria-label": "Class to add to the wiki" }, ...ended.map((s) => h("option", { value: String(s.id) }, `${s.title}${done.has(s.id) ? " (in wiki)" : ""}`)));
+  const build = h("button", { type: "button", class: "small", disabled: S.wbusy || !ended.length, onclick: async () => {
+    S.wbusy = true; renderWiki();
+    try {
+      const r = await api.wiki.build(Number(pick.value));
+      toast(`Added ${r.concepts} concepts and ${r.relations} links.${r.dropped.concepts + r.dropped.relations ? ` ${r.dropped.concepts + r.dropped.relations} unproven items were left out.` : ""}${r.cut ? " Only the first part of a very long class was read." : ""}`, 7000);
+    } catch (err) { fail(err); }
+    S.wbusy = false; renderWiki();
+  } }, icon("spark"), S.wbusy ? "Reading the class…" : "Add class to wiki");
+  build.querySelector(".lm-ic").style.cssText = "width:14px;height:14px";
+  const exp = h("button", { type: "button", class: "secondary small", onclick: async () => {
+    try {
+      const bytes = await api.wiki.exportZip();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" })); a.download = "class-wiki.zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (err) { fail(err); }
+  } }, "Export wiki");
+  const search = h("input", { type: "search", placeholder: "Search concepts…", "aria-label": "Search concepts", value: S.wq, oninput: (e) => { S.wq = e.target.value; list.replaceChildren(...cards()); } });
+  const cards = () => {
+    const found = api.wiki.listConcepts(wiki, S.wq);
+    if (!found.length) return [h("div", { class: "lm-blank" }, h("div", {}, h("div", { class: "lm-big" }, icon("concepts")), h("h3", {}, S.wq ? "No concept matches" : "No concepts yet"),
+      h("p", {}, S.wq ? "Try another word." : "Pick a finished class above and press Add class to wiki. Gemini lists the concepts the teacher taught, and each one is kept only with a quote that really appears in the lecture.")))];
+    return found.map((c) => h("button", { type: "button", class: "lm-ccard", onclick: () => { S.wid = c.id; renderWiki(); } },
+      h("b", {}, c.name), h("small", {}, ` · ${c.subject} · ${c.sources.length} ${c.sources.length === 1 ? "mention" : "mentions"}`),
+      c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null));
+  };
+  const list = h("div", {}, ...cards());
+  wikiPage.replaceChildren(h("div", { class: "lm-wtools" }, pick, build, exp), h("div", { class: "lm-wtools" }, search),
+    h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`), list);
+}
+function renderConcept(wiki, id) {
+  const api = A(), pg = api.wiki.pageOf(wiki, id), c = pg.concept;
+  const open = (cid) => h("button", { type: "button", class: "lm-wlink", onclick: () => { S.wid = cid; renderWiki(); scrollTo({ top: 0 }); } }, wiki.concepts[cid].name);
+  const when = (ts) => hhmm(new Date(ts));
+  wikiPage.replaceChildren(
+    h("button", { type: "button", class: "secondary small", onclick: () => { S.wid = null; renderWiki(); } }, "← All concepts"),
+    h("h2", {}, c.name), h("div", { class: "lm-wmeta" }, `Subject: ${c.subject}`),
+    h("p", {}, c.definition || "No definition yet."),
+    h("h3", {}, "Links"),
+    ...(pg.links.length ? pg.links.map((l) => h("div", {},
+      l.outgoing ? [c.name, ` ${WREL[l.type]} `, open(l.other.id)] : [open(l.other.id), ` ${WREL[l.type]} `, c.name],
+      ...l.sources.slice(0, 2).map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${when(s.ts)}`))))) : [h("p", { class: "lm-wmeta" }, "No links yet. They appear when the teacher connects this idea to another one.")]),
+    ...(pg.elsewhere.length ? [h("p", { class: "lm-wmeta" }, "Same name in other subjects (not merged): ", ...pg.elsewhere.flatMap((o, i) => [i ? ", " : "", open(o.id), ` (${o.subject})`]))] : []),
+    h("h3", {}, "Where it came from"),
+    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${when(s.ts)}`))));
+}
+
 // ---------- Reminders page ----------
 // Reminders come from two places: picked up automatically from what the teacher says during a class
 // (notes.js), or added by hand here. Each card has the class it came from, so one tap goes back to it.
@@ -1415,7 +1571,7 @@ function updateFoot() {
     : api.ready ? "Signed in: your notes are saved online and appear on every device you sign in on."
       : "Sign in (Settings) to save notes online. Until then they stay on this device.";
 }
-document.addEventListener("cn-change", () => { updateFoot(); updateMeter(); updateRemBadge(); if (S.page === "reminders") renderReminders(); });
+document.addEventListener("cn-change", () => { updateFoot(); updateMeter(); updateRemBadge(); if (S.page === "reminders") renderReminders(); if (S.page === "concepts") renderWiki(); });
 // A reminder picked up while a class is running: tell the person right away.
 document.addEventListener("cn-reminder", (e) => {
   const t = e.detail?.titles ?? [];
