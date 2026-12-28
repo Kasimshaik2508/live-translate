@@ -1506,10 +1506,36 @@ async function renderWiki() {
       c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null));
   };
   const list = h("div", {}, ...cards());
-  wikiPage.replaceChildren(h("div", { class: "lm-wtools" }, pick, build, paste, exp), h("div", { class: "lm-wtools" }, search),
+  wikiPage.replaceChildren(...askSection(api), h("div", { class: "lm-wtools" }, pick, build, paste, exp), h("div", { class: "lm-wtools" }, search),
     h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`),
     ...dupSection(wiki, api), list,
     ...buildReports(wiki));
+}
+// Ask the wiki: the answer comes only from saved concepts, and each sentence points to numbered quotes underneath it.
+S.wq2 = ""; S.wans = null; S.wasking = false;
+function askSection(api) {
+  const box = h("input", { type: "text", placeholder: "Ask your classes, e.g. How are Lasso and Ridge different?", "aria-label": "Ask the wiki", value: S.wq2, maxlength: "300",
+    oninput: (e) => { S.wq2 = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") go.click(); } });
+  const go = h("button", { type: "button", class: "small", disabled: S.wasking, onclick: async () => {
+    const q = S.wq2.trim(); if (!q) return;
+    S.wasking = true; S.wans = null; renderWiki();
+    try { S.wans = { q, ...(await api.wiki.ask(q)) }; } catch (err) { fail(err); }
+    S.wasking = false; renderWiki();
+  } }, S.wasking ? "Looking…" : "Ask");
+  const out = [];
+  const a = S.wans;
+  if (a) {
+    if (!a.covered) out.push(h("p", { class: "lm-wmeta" }, `The wiki doesn't cover this yet. ${a.why || "Nothing it holds answers it with a quote."} Add the class that teaches it, or ask in the class chat.`));
+    else {
+      out.push(h("div", { class: "lm-wquote" }, ...a.sentences.flatMap((s, i) => [i ? " " : "", s.text, h("sup", {}, ` [${s.cites.join(", ")}]`)])),
+        h("h3", {}, "Where this comes from"),
+        ...a.used.map((e, i) => h("div", { class: "lm-wquote" }, h("b", {}, `[${i + 1}] `),
+          h("button", { type: "button", class: "lm-wlink", onclick: () => { S.wid = e.conceptId; renderWiki(); scrollTo({ top: 0 }); } }, e.label),
+          h("div", {}, `"${e.quote}"`),
+          h("div", { class: "lm-wmeta" }, `${e.classTitle}, ${e.src === "notes" ? "from the class notes" : hhmm(new Date(e.ts))}${e.approx ? " · close match (wording differs slightly)" : ""}`))));
+    }
+  }
+  return [h("div", { class: "lm-wtools" }, box, go), ...out];
 }
 // Possible duplicates: two names in the same subject that look like one idea. Nothing changes until you press a button.
 function dupSection(wiki, api) {

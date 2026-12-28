@@ -26,7 +26,7 @@ import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, parseJsonReply, mindMapSvg, toRow, fromRow, pageAll,
 } from "./notes-core.js?v=10";
-import { suggestMerges, mergeConcepts, unmergeConcept, skipPair, nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=6";
+import { retrieveForQuestion, wikiAskPrompt, checkAnswer, suggestMerges, mergeConcepts, unmergeConcept, skipPair, nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=8";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -1674,6 +1674,17 @@ async function wikiPut(w) {
   await new Promise((res, rej) => { const tx = db.transaction("wiki", "readwrite"); tx.objectStore("wiki").put(w, wikiKey()); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
   document.dispatchEvent(new CustomEvent("cn-change"));
 }
+// Ask a question of the wiki only. Nothing is sent to Gemini unless some concept matches, and the answer is thrown away
+// sentence by sentence unless it cites real quotes.
+async function wikiAsk(question) {
+  const q = String(question ?? "").trim();
+  if (!q) throw new Error("Type a question first.");
+  const wiki = await wikiGet();
+  const pack = retrieveForQuestion(wiki, q);
+  if (!pack.evidence.length) return { covered: false, sentences: [], used: [], concepts: [], why: "No concept in the wiki matches the words of the question." };
+  const raw = await askGeminiJson(wikiAskPrompt(q, pack.evidence));
+  return { ...checkAnswer(raw, pack.evidence), concepts: pack.concepts, why: "" };
+}
 async function wikiForget(id) { await wikiPut(removeClass(await wikiGet(), id)); }
 const WIKI_WINDOW = 50000, WIKI_MAX_WINDOWS = 4; // a long class is read in up to 4 parts of about 12k tokens each
 // Read one class's lecture lines, ask Gemini for concepts, keep only what passes the checks, add it to the wiki.
@@ -1732,7 +1743,7 @@ window.cnApi = {
   get where() { return store === cloud ? "your online account" : "this device"; },
   startInFolder,
   importTranscript,
-  wiki: { suggest: (w) => suggestMerges(w), merge: async (k, d) => wikiPut(mergeConcepts(await wikiGet(), k, d)), unmerge: async (k, d) => wikiPut(unmergeConcept(await wikiGet(), k, d)), skip: async (a, b) => wikiPut(skipPair(await wikiGet(), a, b)), get: wikiGet, build: wikiBuildClass, forget: wikiForget, exportZip: wikiExportZip, pageOf, listConcepts },
+  wiki: { ask: wikiAsk, suggest: (w) => suggestMerges(w), merge: async (k, d) => wikiPut(mergeConcepts(await wikiGet(), k, d)), unmerge: async (k, d) => wikiPut(unmergeConcept(await wikiGet(), k, d)), skip: async (a, b) => wikiPut(skipPair(await wikiGet(), a, b)), get: wikiGet, build: wikiBuildClass, forget: wikiForget, exportZip: wikiExportZip, pageOf, listConcepts },
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
   coach: coachTurn,
