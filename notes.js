@@ -26,7 +26,7 @@ import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, parseJsonReply, mindMapSvg, toRow, fromRow, pageAll,
 } from "./notes-core.js?v=10";
-import { nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=5";
+import { suggestMerges, mergeConcepts, unmergeConcept, skipPair, nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=6";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser
@@ -1732,7 +1732,7 @@ window.cnApi = {
   get where() { return store === cloud ? "your online account" : "this device"; },
   startInFolder,
   importTranscript,
-  wiki: { get: wikiGet, build: wikiBuildClass, forget: wikiForget, exportZip: wikiExportZip, pageOf, listConcepts },
+  wiki: { suggest: (w) => suggestMerges(w), merge: async (k, d) => wikiPut(mergeConcepts(await wikiGet(), k, d)), unmerge: async (k, d) => wikiPut(unmergeConcept(await wikiGet(), k, d)), skip: async (a, b) => wikiPut(skipPair(await wikiGet(), a, b)), get: wikiGet, build: wikiBuildClass, forget: wikiForget, exportZip: wikiExportZip, pageOf, listConcepts },
   notesFor, chunksFor: (id) => dbBySession("chunks", id),
   ask: askAbout,
   coach: coachTurn,

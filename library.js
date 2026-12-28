@@ -1507,8 +1507,25 @@ async function renderWiki() {
   };
   const list = h("div", {}, ...cards());
   wikiPage.replaceChildren(h("div", { class: "lm-wtools" }, pick, build, paste, exp), h("div", { class: "lm-wtools" }, search),
-    h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`), list,
+    h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`),
+    ...dupSection(wiki, api), list,
     ...buildReports(wiki));
+}
+// Possible duplicates: two names in the same subject that look like one idea. Nothing changes until you press a button.
+function dupSection(wiki, api) {
+  const pairs = api.wiki.suggest(wiki);
+  if (!pairs.length) return [];
+  const act = (fn) => async () => { try { await fn(); } catch (err) { fail(err); } };
+  const card = (p) => {
+    const a = wiki.concepts[p.a], b = wiki.concepts[p.b];
+    const side = (c) => h("div", {}, h("b", {}, c.name), h("small", {}, ` · ${c.sources.length} ${c.sources.length === 1 ? "mention" : "mentions"}`), c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null);
+    return h("div", { class: "lm-wquote" }, side(a), side(b), h("div", { class: "lm-wmeta" }, `Why suggested: ${p.why}.`),
+      h("div", { class: "lm-wtools" },
+        h("button", { type: "button", class: "small", onclick: act(() => api.wiki.merge(p.a, p.b)) }, `Same idea: keep "${a.name}"`),
+        h("button", { type: "button", class: "small", onclick: act(() => api.wiki.merge(p.b, p.a)) }, `Same idea: keep "${b.name}"`),
+        h("button", { type: "button", class: "secondary small", onclick: act(() => api.wiki.skip(p.a, p.b)) }, "Different ideas")));
+  };
+  return [h("details", { class: "lm-wmeta", open: pairs.length <= 6 }, h("summary", {}, `Possible duplicates (${pairs.length}). You decide, nothing is merged by itself`), ...pairs.map(card))];
 }
 // One folded section per class: how much text was read, how much was kept, and every item that was left out with the reason.
 function buildReports(wiki) {
@@ -1537,6 +1554,8 @@ function renderConcept(wiki, id) {
     h("button", { type: "button", class: "secondary small", onclick: () => { S.wid = null; renderWiki(); } }, "← All concepts"),
     h("h2", {}, c.name), h("div", { class: "lm-wmeta" }, `Subject: ${c.subject}`),
     h("p", {}, c.definition || "No definition yet."),
+    ...(c.merged?.length ? [h("div", { class: "lm-wmeta" }, "Also called: ", ...c.merged.flatMap((m, i) => [i ? ", " : "", m.name, " ",
+      h("button", { type: "button", class: "secondary small", onclick: async () => { try { await api.wiki.unmerge(c.id, m.id); } catch (err) { fail(err); } } }, "Split back")]))] : []),
     h("h3", {}, "Links"),
     ...(pg.links.length ? pg.links.map((l) => h("div", {},
       l.outgoing ? [c.name, ` ${WREL[l.type]} `, open(l.other.id)] : [open(l.other.id), ` ${WREL[l.type]} `, c.name],

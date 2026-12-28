@@ -134,15 +134,18 @@ export function mergeClass(wiki, ext, { classId, classTitle, subject, report = n
   const w = removeClass(wiki, classId);
   const subj = clip(subject, 60) || "General";
   const stamp = Date.now();
+  const merges = w.merges ?? {};
+  const resolve = (id) => { let n = 0; while (merges[id] && n++ < 20) id = merges[id]; return id; }; // a merged-away name keeps landing on its kept concept
   for (const c of ext.concepts) {
-    const id = cid(subj, c.key);
+    const id = resolve(cid(subj, c.key));
     const cur = (w.concepts[id] ??= { id, name: c.name, subject: subj, definition: c.definition, sources: [], created: stamp });
     if (!cur.definition && c.definition) cur.definition = c.definition;
     cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: c.ts, quote: c.quote, src: c.src ?? "lecture", approx: !!c.approx });
     cur.updated = stamp;
   }
   for (const r of ext.relations) {
-    const a = cid(subj, r.from), b = cid(subj, r.to);
+    const a = resolve(cid(subj, r.from)), b = resolve(cid(subj, r.to));
+    if (a === b) continue;
     const id = `${a}|${r.type}|${b}`;
     const cur = (w.relations[id] ??= { id, from: a, to: b, type: r.type, sources: [] });
     cur.sources.push({ classId, classTitle: clip(classTitle, 80), ts: r.ts, quote: r.quote, src: r.src ?? "lecture", approx: !!r.approx });
@@ -161,6 +164,7 @@ export function removeClass(wiki, classId) {
     }
   }
   for (const [id, r] of Object.entries(w.relations)) if (!w.concepts[r.from] || !w.concepts[r.to]) delete w.relations[id];
+  for (const c of Object.values(w.concepts)) for (const m of c.merged ?? []) m.sources = m.sources.filter((s) => s.classId !== classId);
   delete w.classes[classId];
   return w;
 }
@@ -169,6 +173,97 @@ export function removeClass(wiki, classId) {
 export function sameNameElsewhere(wiki, concept) {
   const key = concept.id.split("::")[1];
   return Object.values(wiki.concepts).filter((c) => c.id !== concept.id && c.id.split("::")[1] === key);
+}
+
+// ---------- possible duplicates: suggested, never merged without a tap ----------
+const FILLER = new Set(["model", "models", "framework", "analysis", "method", "approach", "the", "a", "an", "of", "and", "or", "for", "in", "to"]);
+const stem = (w) => w.replace(/(ing|ed|es|s)$/, "").replace(/(.)\1$/, "$1");
+const tokensOf = (name) => nameKey(name).split(" ").filter((t) => t && !FILLER.has(t)).map(stem);
+const edits1 = (a, b) => { // true when the two strings differ by at most one letter added, removed or changed
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
+};
+export const pairKey = (a, b) => [a, b].sort().join(" ## ");
+export function suggestMerges(wiki) {
+  const list = Object.values(wiki.concepts), out = [], skipped = new Set(wiki.skipped ?? []);
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const x = list[i], y = list[j];
+    if (x.subject !== y.subject || skipped.has(pairKey(x.id, y.id))) continue;
+    const tx = tokensOf(x.name), ty = tokensOf(y.name);
+    if (!tx.length || !ty.length) continue;
+    const jx = tx.join(""), jy = ty.join("");
+    let why = null;
+    if (jx === jy) why = "same words once endings and small words are ignored";
+    else if (jx.length >= 6 && jy.length >= 6 && edits1(jx, jy)) why = "names differ by one letter";
+    else {
+      const [one, many] = tx.length === 1 ? [x, y] : ty.length === 1 ? [y, x] : [null, null];
+      const mt = one === x ? ty : tx, ot = one === x ? tx : ty;
+      if (one && mt.length >= 2 && mt.length <= 5 && ot[0].length >= 2 && ot[0].length <= 5 && mt.map((t) => t[0]).join("") === ot[0]) why = "one looks like the short form of the other";
+    }
+    if (!why) continue;
+    const [keep, drop] = x.sources.length >= y.sources.length ? [x, y] : [y, x];
+    out.push({ a: keep.id, b: drop.id, why });
+  }
+  return out;
+}
+const srcKey = (s) => `${s.classId}|${s.ts}|${s.quote}`;
+const addSources = (to, from) => { const seen = new Set(to.map(srcKey)); for (const s of from) if (!seen.has(srcKey(s))) { to.push(s); seen.add(srcKey(s)); } };
+// Fold concept `dropId` into `keepId`: its evidence moves over, its links are re-pointed, and the old name keeps landing on the kept page.
+// A copy of what was folded in is stored on the kept concept (c.merged), so "Split back" can undo it.
+export function mergeConcepts(wiki, keepId, dropId) {
+  const w = structuredClone(wiki);
+  const keep = w.concepts[keepId], drop = w.concepts[dropId];
+  if (!keep || !drop || keepId === dropId) return w;
+  const snap = { id: dropId, name: drop.name, definition: drop.definition, created: drop.created, sources: drop.sources, relations: [] };
+  addSources(keep.sources, drop.sources);
+  if (!keep.definition && drop.definition) keep.definition = drop.definition;
+  for (const [rid, r] of Object.entries(w.relations)) {
+    if (r.from !== dropId && r.to !== dropId) continue;
+    snap.relations.push(structuredClone(r));
+    delete w.relations[rid];
+    const from = r.from === dropId ? keepId : r.from, to = r.to === dropId ? keepId : r.to;
+    if (from === to) continue;
+    const id = `${from}|${r.type}|${to}`;
+    const cur = (w.relations[id] ??= { id, from, to, type: r.type, sources: [] });
+    addSources(cur.sources, r.sources);
+  }
+  delete w.concepts[dropId];
+  (keep.merged ??= []).push(snap);
+  (w.merges ??= {})[dropId] = keepId;
+  for (const [k, v] of Object.entries(w.merges)) if (v === dropId) w.merges[k] = keepId;
+  keep.updated = Date.now();
+  return w;
+}
+export function unmergeConcept(wiki, keepId, dropId) {
+  const w = structuredClone(wiki);
+  const keep = w.concepts[keepId], snap = keep?.merged?.find((m) => m.id === dropId);
+  if (!snap) return w;
+  const alive = new Set(Object.keys(w.classes).map(String));
+  const mine = new Set(snap.sources.map(srcKey));
+  keep.sources = keep.sources.filter((s) => !mine.has(srcKey(s)));
+  keep.merged = keep.merged.filter((m) => m.id !== dropId);
+  if (!keep.merged.length) delete keep.merged;
+  for (const o of snap.relations) { // take the re-pointed copy back out, put the original back
+    const from = o.from === dropId ? keepId : o.from, to = o.to === dropId ? keepId : o.to;
+    const cur = w.relations[`${from}|${o.type}|${to}`], gone = new Set(o.sources.map(srcKey));
+    if (cur) { cur.sources = cur.sources.filter((s) => !gone.has(srcKey(s))); if (!cur.sources.length) delete w.relations[cur.id]; }
+    const src = o.sources.filter((s) => alive.has(String(s.classId)));
+    if (src.length) w.relations[o.id] = { ...o, sources: src };
+  }
+  const src = snap.sources.filter((s) => alive.has(String(s.classId)));
+  if (src.length) w.concepts[dropId] = { id: dropId, name: snap.name, subject: keep.subject, definition: snap.definition, sources: src, created: snap.created, updated: Date.now() };
+  if (w.merges) delete w.merges[dropId];
+  for (const [r, id] of Object.entries(w.relations)) if (!w.concepts[id.from] || !w.concepts[id.to]) delete w.relations[r];
+  if (!keep.sources.length) delete w.concepts[keepId];
+  return w;
+}
+export function skipPair(wiki, a, b) {
+  const w = structuredClone(wiki);
+  (w.skipped ??= []).includes(pairKey(a, b)) || w.skipped.push(pairKey(a, b));
+  return w;
 }
 
 // Everything the wiki says about one concept: the concept, its links in both directions (backlinks included).
@@ -224,13 +319,13 @@ export function exportFiles(wiki) {
   for (const c of Object.values(wiki.concepts)) { let f = fileOf(c); used.add(f.slice(0, -3)); names.set(c.id, f); }
   for (const c of Object.values(wiki.concepts)) {
     const page = pageOf(wiki, c.id);
-    const lines = [`# ${mdSafe(c.name)}`, "", `Subject: ${mdSafe(c.subject)}`, "", c.definition ? mdSafe(c.definition) : "(no definition)", "", "## Links"];
+    const lines = [`# ${mdSafe(c.name)}`, "", `Subject: ${mdSafe(c.subject)}`, "", c.definition ? mdSafe(c.definition) : "(no definition)", ...(c.merged?.length ? ["", `Also called: ${c.merged.map((m) => mdSafe(m.name)).join(", ")}`] : []), "", "## Links"];
     if (!page.links.length) lines.push("- (none yet)");
     for (const l of page.links) lines.push(`- ${l.outgoing ? mdSafe(c.name) : mdSafe(l.other.name)} ${REL_TYPES[l.type]} ${l.outgoing ? mdSafe(l.other.name) : mdSafe(c.name)}: [[${mdSafe(l.other.name)}]]`);
     lines.push("", "## Evidence");
     for (const s of c.sources) lines.push(`- ${mdSafe(s.classTitle)}, "${mdSafe(s.quote)}"`);
     files[names.get(c.id)] = lines.join("\n") + "\n";
-    index.concepts.push({ id: c.id, name: c.name, subject: c.subject, definition: c.definition, file: names.get(c.id), evidence: c.sources });
+    index.concepts.push({ id: c.id, name: c.name, aliases: (c.merged ?? []).map((m) => m.name), subject: c.subject, definition: c.definition, file: names.get(c.id), evidence: c.sources });
   }
   for (const r of Object.values(wiki.relations)) index.relations.push({ from: r.from, to: r.to, type: r.type, evidence: r.sources });
   files["index.json"] = JSON.stringify(index, null, 2);
