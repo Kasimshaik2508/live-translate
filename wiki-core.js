@@ -41,7 +41,8 @@ export function locateLine(quote, lines, { close = true } = {}) {
   const keys = lines.map((l) => textKey(l.text));
   const one = keys.findIndex((k) => k.includes(q));
   if (one >= 0) return lines[one];
-  for (let i = 0; i + 1 < keys.length; i++) if ((keys[i] + " " + keys[i + 1]).includes(q)) return lines[i];
+  // A quote can run over up to 3 neighbouring lines (for example a heading plus the two lines under it).
+  for (const span of [2, 3]) for (let i = 0; i + span <= keys.length; i++) if (keys.slice(i, i + span).join(" ").includes(q)) return lines[i];
   if (!close) return null;
   // CLOSE MATCH: Gemini sometimes changes a word or two when it quotes. We accept the quote only if almost all of its words
   // appear, IN THE SAME ORDER, inside one line (or two neighbouring lines). "In order" is measured with the longest common
@@ -51,7 +52,7 @@ export function locateLine(quote, lines, { close = true } = {}) {
   if (qw.length < 6) return null;
   let best = null, bestScore = 0;
   for (let i = 0; i < keys.length; i++) {
-    const words = (i + 1 < keys.length ? keys[i] + " " + keys[i + 1] : keys[i]).split(" ");
+    const words = keys.slice(i, i + 3).join(" ").split(" ");
     const score = lcsLen(qw, words) / qw.length;
     if (score > bestScore) { bestScore = score; best = lines[i]; }
   }
@@ -68,6 +69,22 @@ function lcsLen(a, b) {
   return prev[b.length];
 }
 export const locateQuote = (quote, lines) => locateLine(quote, lines)?.ts ?? null;
+
+// Gemini sometimes writes a link word of its own ("includes", "kind of"...). These are translated to one of the six types.
+// swap = true means the two ends trade places: "A includes B" says the same as "B is part of A".
+const TYPE_ALIASES = {
+  "includes": ["part-of", true], "contains": ["part-of", true], "consists-of": ["part-of", true], "composed-of": ["part-of", true], "has-part": ["part-of", true],
+  "type-of": ["is-a", false], "kind-of": ["is-a", false], "subtype-of": ["is-a", false], "is-a-type-of": ["is-a", false], "is-a-kind-of": ["is-a", false], "instance-of": ["example-of", false],
+  "has-example": ["example-of", true], "examples": ["example-of", true], "includes-example": ["example-of", true],
+  "requires": ["prerequisite-of", true], "depends-on": ["prerequisite-of", true], "needs": ["prerequisite-of", true], "builds-on": ["prerequisite-of", true],
+  "differs-from": ["contrasts-with", false], "versus": ["contrasts-with", false], "vs": ["contrasts-with", false], "opposite-of": ["contrasts-with", false],
+  "applied-in": ["used-in", false], "applies-to": ["used-in", false], "used-for": ["used-in", false],
+};
+const canonType = (t) => {
+  const k = String(t ?? "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+  if (REL_TYPES[k]) return [k, false];
+  return TYPE_ALIASES[k] ?? [String(t ?? ""), false];
+};
 
 // Check Gemini's reply. Never throws on bad items; drops them and counts what was dropped.
 // raw = the parsed JSON {concepts:[{name,definition,quote}], relations:[{from,to,type,quote}]}.
@@ -88,7 +105,8 @@ export function validateExtraction(raw, lines) {
   const rels = Array.isArray(raw?.relations) ? raw.relations.slice(0, 240) : [];
   const seen = new Set();
   for (const r of rels) {
-    const from = byKey.get(nameKey(r?.from)), to = byKey.get(nameKey(r?.to)), type = String(r?.type ?? "");
+    const [type, swap] = canonType(r?.type);
+    const from = byKey.get(nameKey(swap ? r?.to : r?.from)), to = byKey.get(nameKey(swap ? r?.from : r?.to));
     const quote = clip(r?.quote, 300);
     const hit = locateLine(quote, lines);
     if (!from || !to || from === to || !REL_TYPES[type] || !hit) {
@@ -182,7 +200,7 @@ Rules:
 - Use only what the teacher said. Never add facts from your own knowledge. If you are unsure of a link, leave it out.
 - Names in English even if the lecture mixes Hindi and English (Hinglish). Quotes stay exactly as written in the material, in the original words, without the [time] prefix or any bullet mark.
 - 8 to 25 concepts for this material, only the important ones. Use one name per idea (not "GD" in one place and "Gradient Descent" in another).
-- A relation's "from" and "to" must be names you listed under concepts. Only these six types are allowed.
+- A relation's "from" and "to" must be names you listed under concepts. Only these six types are allowed, written exactly like that. "A includes B" is written as from B to A with type part-of; "A is a type of B" is is-a.
 - Every quote must be copied word for word. A quote that is not in the lecture will be thrown away.
 
 ${known.length ? `\nConcepts already found in earlier parts of this class: ${known.slice(0, 80).join("; ")}. Use these exact names when the same idea comes up again, and list only NEW concepts besides them (links may use any of the names).\n` : ""}\n${material}`;
