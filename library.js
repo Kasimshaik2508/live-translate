@@ -1519,6 +1519,12 @@ function buildReports(wiki) {
       const r = c.report, left = (r.asked.concepts - c.concepts) + (r.asked.relations - c.relations);
       return h("details", { class: "lm-wmeta", open: String(S.wlast) === String(cid) }, 
         h("summary", {}, `${c.title}: ${c.concepts} concepts and ${c.relations} links kept, ${Math.max(0, left)} left out (read ${r.lectureLines} lecture lines and ${r.noteLines} note lines)`),
+        h("button", { type: "button", class: "secondary small", onclick: async (e) => {
+          const text = [`CLASS: ${c.title}`, `kept ${c.concepts} concepts and ${c.relations} links; Gemini proposed ${r.asked.concepts} concepts and ${r.asked.relations} links; read ${r.lectureLines} lecture lines and ${r.noteLines} note lines`,
+            `SAMPLE LECTURE LINES: ${JSON.stringify(r.sampleLecture ?? [])}`, `SAMPLE NOTE LINES: ${JSON.stringify(r.sampleNotes ?? [])}`, `SAMPLE LINKS FROM GEMINI: ${JSON.stringify(r.gotRelations ?? [])}`,
+            "LEFT OUT:", ...r.droppedItems.map((d) => `- ${d.kind}: ${d.label} | reason: ${d.why} | quote: ${d.quote}`)].join("\n");
+          try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied. Paste it to Claude"; } catch { e.target.textContent = "Copy failed"; }
+        } }, "Copy this report"),
         r.cut ? h("p", {}, "The class was very long: only the first four parts (about 50,000 characters each) of the lecture lines were read.") : null,
         ...(r.droppedItems.length ? r.droppedItems.map((d) => h("div", { class: "lm-wquote" }, `${d.kind}: ${d.label} (${d.why})`, h("div", { class: "lm-wmeta" }, d.quote ? `Gemini's quote: "${d.quote}"` : "no quote given"))) : [h("p", {}, "Nothing was left out.")]));
     })];

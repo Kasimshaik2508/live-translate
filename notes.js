@@ -1710,7 +1710,7 @@ async function wikiBuildClass(id) {
     if (Array.isArray(got?.relations)) raw.relations.push(...got.relations);
   }
   const ext = validateExtraction(raw, [...lines, ...noteLines]);
-  const report = { lectureLines: lines.length, noteLines: noteLines.length, cut, asked: { concepts: Array.isArray(raw?.concepts) ? raw.concepts.length : 0, relations: Array.isArray(raw?.relations) ? raw.relations.length : 0 }, droppedItems: ext.droppedItems };
+  const report = { lectureLines: lines.length, noteLines: noteLines.length, cut, asked: { concepts: Array.isArray(raw?.concepts) ? raw.concepts.length : 0, relations: Array.isArray(raw?.relations) ? raw.relations.length : 0 }, droppedItems: ext.droppedItems, sampleLecture: lines.slice(0, 4).map((l) => l.text.slice(0, 160)), sampleNotes: noteLines.slice(0, 4).map((l) => l.text.slice(0, 160)), gotRelations: (raw.relations ?? []).slice(0, 3) };
   if (!ext.concepts.length) throw new Error(`No concept could be backed by a quote from the class text (Gemini proposed ${report.asked.concepts}). Press the button again.`);
   const folder = folders.find((f) => f.id === session.folderId);
   const wiki = mergeClass(await wikiGet(), ext, { classId: id, classTitle: session.title, subject: folder?.name || "General", report });
