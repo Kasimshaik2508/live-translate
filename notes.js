@@ -187,19 +187,29 @@ function getClient() {
   return client;
 }
 
+// Every Gemini call goes through here. Google answers "busy" (503) or "slow down" (429) in short spikes, and a class that is
+// being listened to uses the same key, so a second request at that moment can be turned away. We wait and try again
+// (up to 3 more times) instead of showing the error. A daily-limit message is not retried, because waiting will not help.
+async function generate(args) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await getClient().models.generateContent({ model: MODEL, ...args }); }
+    catch (err) {
+      const msg = String(err?.message ?? err);
+      const spike = /503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(msg) && !/PerDay|per day/i.test(msg);
+      if (!spike || attempt >= 3) throw err;
+      const said = Number((msg.match(/retry in ([\d.]+)s/i) ?? msg.match(/"retryDelay":\s*"(\d+)s"/) ?? [])[1]); // Google sometimes says how long to wait
+      const wait = window.__wikiRetryMs ?? (Number.isFinite(said) && said > 0 ? Math.min(said, 40) * 1000 : 4000 * (attempt + 1));
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
 // Same as askGemini but asks Gemini to answer in strict JSON mode (responseMimeType), which stops it putting stray
 // quote marks or chatter that break the JSON. If the reply still cannot be read, we ask once more before giving up.
 async function askGeminiJson(prompt) {
   let lastErr;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    let res;
-    try { res = await getClient().models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } }); }
-    catch (err) {
-      lastErr = err;
-      // Google says "busy" (503) or "slow down" (429) in short spikes: wait a little and try again instead of failing at once.
-      if (/503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(String(err?.message ?? err)) && attempt < 3) { await new Promise((r) => setTimeout(r, window.__wikiRetryMs ?? 4000 * (attempt + 1))); continue; }
-      throw err;
-    }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await generate({ contents: prompt, config: { responseMimeType: "application/json" } });
     const text = (res.text ?? "").trim();
     if (!text) { lastErr = new Error("Gemini returned an empty answer. Try again."); continue; }
     try { return parseJsonReply(text); } catch (err) { lastErr = err; }
@@ -207,7 +217,7 @@ async function askGeminiJson(prompt) {
   throw lastErr;
 }
 async function askGemini(prompt) {
-  const res = await getClient().models.generateContent({ model: MODEL, contents: prompt });
+  const res = await generate({ contents: prompt });
   const text = (res.text ?? "").trim();
   if (!text) throw new Error("Gemini returned an empty answer. Try again.");
   return text;
@@ -218,8 +228,9 @@ function friendly(err) {
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Could not reach the server. Check your internet connection and try again.";
   if (/JWT|not authenticated|row-level security/i.test(msg)) return "Your sign-in expired. Use Account, then Sign out, and sign in again.";
   if (/404|NOT_FOUND|no longer available/i.test(msg)) return `The Gemini model "${MODEL}" is not available for your key. Change MODEL at the top of notes.js to a current model name.`;
-  if (/503|UNAVAILABLE|high demand|overloaded/i.test(msg)) return "Gemini is very busy right now (a Google-side spike). Wait a minute and try again.";
-  if (/429|quota|RESOURCE_EXHAUSTED|rate/i.test(msg)) return "Gemini's free limit is reached for now. Wait a minute and try again.";
+  if (/503|UNAVAILABLE|high demand|overloaded/i.test(msg)) return "Gemini is very busy right now (a Google-side spike), and it still said no after a few automatic tries. Wait a minute and press send again.";
+  if (/PerDay|per day/i.test(msg)) return "Today's free Gemini requests for this key are used up. They come back tomorrow, or you can use another key in Settings.";
+  if (/429|quota|RESOURCE_EXHAUSTED|rate/i.test(msg)) return "Gemini's free limit is reached for now (it allows only a few requests a minute, and a class you are listening to uses some of them). Wait a minute and press send again.";
   if (/API key|API_KEY|401|403|PERMISSION/i.test(msg)) return "There is a problem with your Gemini key. Check it in Settings.";
   return msg.slice(0, 200);
 }
@@ -1338,7 +1349,7 @@ const toBase64 = (blob) => new Promise((resolve, reject) => {
 async function askGeminiWithFiles(prompt, files) {
   const parts = [{ text: prompt }];
   for (const f of files) parts.push({ inlineData: { mimeType: f.mime, data: await toBase64(await fileBlob(f)) } });
-  const res = await getClient().models.generateContent({ model: MODEL, contents: [{ role: "user", parts }] });
+  const res = await generate({ contents: [{ role: "user", parts }] });
   const text = (res.text ?? "").trim();
   if (!text) throw new Error("Gemini returned an empty answer. Try again.");
   return text;
