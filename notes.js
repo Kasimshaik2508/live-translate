@@ -26,7 +26,7 @@ import {
   renderMarkdown, filterByTimeRange, transcriptText, fmtTime, dateKey,
   notesPrompt, askPrompt, catchupPrompt, parseJsonReply, mindMapSvg, toRow, fromRow, pageAll,
 } from "./notes-core.js?v=10";
-import { retrieveForQuestion, wikiAskPrompt, checkAnswer, suggestMerges, mergeConcepts, unmergeConcept, skipPair, nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=8";
+import { retrieveForQuestion, wikiAskPrompt, checkAnswer, suggestMerges, mergeConcepts, unmergeConcept, skipPair, nameKey, validateExtraction, mergeClass, removeClass, emptyWiki, extractionPrompt, exportFiles, zipFiles, pageOf, listConcepts } from "./wiki-core.js?v=9";
 
 // ---------- settings you may want to change ----------
 // Supabase project settings. The "anon / publishable" key is MEANT to be public (it sits in browser

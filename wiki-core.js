@@ -286,26 +286,33 @@ export function listConcepts(wiki, query = "") {
 }
 
 // ---------- ask the wiki: find the right concepts, build numbered evidence, check the answer ----------
-const QSTOP = new Set(["what", "which", "who", "whom", "whose", "when", "where", "why", "how", "does", "did", "the", "this", "that", "these", "those", "and", "are", "was", "were", "for", "with", "from", "into", "about", "between", "difference", "explain", "tell", "give", "can", "you", "mean", "means", "meant", "define", "definition", "use", "used", "related", "relate", "relation", "come", "came", "class", "classes", "lecture", "any", "all", "its", "their", "there", "than", "then", "also", "very", "more", "most", "some", "should", "would", "could", "have", "has", "had", "not", "but", "yes", "much", "many", "ka", "ki", "ke", "hai", "kya", "kaise", "ko", "se", "me", "mein"]);
+const QSTOP = new Set(["what", "which", "who", "whom", "whose", "when", "where", "why", "how", "does", "did", "the", "this", "that", "these", "those", "and", "are", "was", "were", "for", "with", "from", "into", "about", "between", "difference", "different", "differ", "differs", "compare", "compared", "comparison", "versus", "explain", "tell", "give", "can", "you", "mean", "means", "meant", "define", "definition", "use", "used", "related", "relate", "relation", "come", "came", "class", "classes", "lecture", "any", "all", "its", "their", "there", "than", "then", "also", "very", "more", "most", "some", "should", "would", "could", "have", "has", "had", "not", "but", "yes", "much", "many", "ka", "ki", "ke", "hai", "kya", "kaise", "ko", "se", "me", "mein"]);
 const qTokens = (t) => [...new Set(nameKey(t).split(" ").filter((w) => w.length >= 3 && !QSTOP.has(w)).map(stem).filter((w) => w.length >= 2))];
-const hasTok = (hay, toks) => { const set = new Set(nameKey(hay).split(" ").map(stem)); return toks.filter((t) => set.has(t)).length; };
+const tokSet = (t) => new Set(nameKey(t).split(" ").map(stem));
+// A question word matches when it is the same word, or a one-letter spelling difference in a long word (regularisation / regularization).
+const hit = (set, t) => set.has(t) || (t.length >= 7 && [...set].some((x) => x.length >= 7 && edits1(x, t)));
 
 // Pick the concepts that match the question (and their direct neighbours), then number every quote they carry.
-export function retrieveForQuestion(wiki, question, { seeds = 6, extra = 6, items = 40 } = {}) {
+export function retrieveForQuestion(wiki, question, { seeds = 10, extra = 6, items = 60 } = {}) {
   const toks = qTokens(question), qk = nameKey(question);
   if (!toks.length) return { concepts: [], evidence: [] };
+  const all = Object.values(wiki.concepts);
+  // Words that appear in many concepts ("model", "revenue") say little, so they count for less.
+  const df = new Map();
+  for (const c of all) for (const t of new Set([...tokSet(c.name), ...tokSet(c.definition ?? "")])) df.set(t, (df.get(t) ?? 0) + 1);
+  const wt = (t) => ((df.get(t) ?? 0) / Math.max(1, all.length) > 0.12 ? 0.4 : 1);
   const scored = [];
-  for (const c of Object.values(wiki.concepts)) {
-    const names = [c.name, ...(c.merged ?? []).map((m) => m.name)];
-    let sc = 0;
-    for (const n of names) {
-      const nk = nameKey(n);
-      if (nk && (" " + qk + " ").includes(" " + nk + " ")) sc += 8;
-      sc += 3 * hasTok(n, toks);
+  for (const c of all) {
+    const nameSets = [c.name, ...(c.merged ?? []).map((m) => m.name)].map(tokSet);
+    const nameAll = new Set(nameSets.flatMap((x) => [...x])), defSet = tokSet(c.definition ?? "");
+    let sc = 0; const got = new Set();
+    for (const n of [c.name, ...(c.merged ?? []).map((m) => m.name)]) { const nk = nameKey(n); if (nk && (" " + qk + " ").includes(" " + nk + " ")) sc += 8; }
+    for (const t of toks) {
+      if (hit(nameAll, t)) { sc += 3 * wt(t); got.add(t); }
+      else if (hit(defSet, t)) { sc += 2 * wt(t); got.add(t); }
     }
-    sc += hasTok(c.definition ?? "", toks);
-    sc += 0.5 * Math.min(2, c.sources.slice(0, 3).reduce((n, x) => n + hasTok(x.quote, toks), 0));
-    if (sc >= 2) scored.push([sc, c]);
+    sc += 0.5 * Math.min(2, c.sources.slice(0, 3).reduce((n, x) => n + (toks.filter((t) => hit(tokSet(x.quote), t)).length ? 1 : 0), 0));
+    if (sc >= 2 || got.size >= 2) scored.push([sc, c]);
   }
   scored.sort((a, b) => b[0] - a[0] || b[1].sources.length - a[1].sources.length);
   const chosen = scored.slice(0, seeds).map((x) => x[1]), ids = new Set(chosen.map((c) => c.id));

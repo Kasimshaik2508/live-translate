@@ -105,6 +105,37 @@ css.textContent = `
   .lm-wlink { display: inline; padding: 0; min-height: 0; background: none; border: 0; color: var(--accent, #6366f1); text-decoration: underline; font: inherit; }
   .lm-wquote { margin: 4px 0 10px; padding: 6px 10px; border-left: 3px solid var(--line, rgba(128,128,128,.4)); font-size: 14px; }
   .lm-wpage h3 { margin: 16px 0 6px; }
+  .lm-wpage input[type=search], .lm-wpage input[type=text] { width: 100%; min-width: 0; font: inherit; font-size: 1rem; color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; }
+  .lm-wpage input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .lm-whero { margin: 4px 0 14px; }
+  .lm-whero h2 { margin: 0 0 2px; font-size: 1.15rem; }
+  .lm-whero p { margin: 0 0 10px; color: var(--muted); font-size: .92rem; }
+  .lm-askrow { display: flex; gap: 8px; align-items: center; }
+  .lm-askrow input { flex: 1 1 auto; }
+  .lm-askrow button { flex: none; }
+  .lm-qchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .lm-qchip { min-height: 36px; padding: 6px 12px; border-radius: 999px; background: var(--accent-soft, rgba(99,102,241,.12)); color: var(--accent); font-size: .88rem; font-weight: 600; text-align: left; }
+  .lm-answer { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 12px 0; box-shadow: var(--shadow); }
+  .lm-answer .lm-atext { font-size: 1.02rem; line-height: 1.55; margin: 0 0 8px; }
+  .lm-answer .lm-atext sup { color: var(--accent); font-weight: 700; }
+  .lm-answer h4 { margin: 14px 0 6px; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .lm-answer .lm-wquote { margin: 0 0 8px; }
+  .lm-answer.lm-none { color: var(--muted); }
+  .lm-wsearch { margin: 6px 0 4px; }
+  .lm-wcount { margin: 6px 2px 10px; color: var(--muted); font-size: .86rem; }
+  .lm-wfold { margin: 14px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px; }
+  .lm-wfold > summary { cursor: pointer; padding: 10px 0; font-weight: 650; }
+  .lm-wfold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .lm-wfold .lm-wtools select { flex: 1 1 100%; }
+  @media (max-width: 560px) { .lm-wfold .lm-wtools button { flex: 1 1 auto; } }
+  .lm-cpage { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px 8px; margin-top: 12px; box-shadow: var(--shadow); }
+  .lm-cpage h2 { margin: 0 0 6px; font-size: 1.4rem; }
+  .lm-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft, rgba(99,102,241,.12)); color: var(--accent); font-size: .8rem; font-weight: 650; }
+  .lm-cdef { font-size: 1.05rem; line-height: 1.55; margin: 12px 0 4px; }
+  .lm-cpage h3 { font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  .lm-lrow { background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .lm-lrow .lm-wquote { margin: 6px 0 0; }
+  .lm-ccard:active { transform: scale(.995); }
   @media (min-width: 1060px) {
     body[data-page=notes] main:has(#cn:not([hidden])) { display: block; }
   }
@@ -1496,7 +1527,7 @@ async function renderWiki() {
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" })); a.download = "class-wiki.zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (err) { fail(err); }
   } }, "Export wiki");
-  const search = h("input", { type: "search", placeholder: "Search concepts…", "aria-label": "Search concepts", value: S.wq, oninput: (e) => { S.wq = e.target.value; list.replaceChildren(...cards()); } });
+  const search = h("input", { type: "search", placeholder: "Search all concepts…", "aria-label": "Search concepts", value: S.wq, oninput: (e) => { S.wq = e.target.value; list.replaceChildren(...cards()); } });
   const cards = () => {
     const found = api.wiki.listConcepts(wiki, S.wq);
     if (!found.length) return [h("div", { class: "lm-blank" }, h("div", {}, h("div", { class: "lm-big" }, icon("concepts")), h("h3", {}, S.wq ? "No concept matches" : "No concepts yet"),
@@ -1506,36 +1537,39 @@ async function renderWiki() {
       c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null));
   };
   const list = h("div", {}, ...cards());
-  wikiPage.replaceChildren(...askSection(api), h("div", { class: "lm-wtools" }, pick, build, paste, exp), h("div", { class: "lm-wtools" }, search),
-    h("p", { class: "lm-wmeta" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`),
-    ...dupSection(wiki, api), list,
+  const empty = !Object.keys(wiki.concepts).length;
+  const tools = h("details", { class: "lm-wfold", open: empty || S.wbusy || S.wtoolsOpen },
+    h("summary", { onclick: (e) => { S.wtoolsOpen = !e.currentTarget.parentElement.open; } }, "Add or update classes"), h("div", { class: "lm-wtools" }, pick), h("div", { class: "lm-wtools" }, build, paste, exp));
+  wikiPage.replaceChildren(...askSection(api, wiki),
+    ...(empty ? [] : [h("div", { class: "lm-wsearch" }, search), h("p", { class: "lm-wcount" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`)]),
+    ...dupSection(wiki, api), list, tools,
     ...buildReports(wiki));
 }
 // Ask the wiki: the answer comes only from saved concepts, and each sentence points to numbered quotes underneath it.
 S.wq2 = ""; S.wans = null; S.wasking = false;
-function askSection(api) {
+function askSection(api, wiki) {
   const box = h("input", { type: "text", placeholder: "Ask your classes, e.g. How are Lasso and Ridge different?", "aria-label": "Ask the wiki", value: S.wq2, maxlength: "300",
     oninput: (e) => { S.wq2 = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") go.click(); } });
-  const go = h("button", { type: "button", class: "small", disabled: S.wasking, onclick: async () => {
-    const q = S.wq2.trim(); if (!q) return;
-    S.wasking = true; S.wans = null; renderWiki();
+  const run = async (q) => {
+    q = String(q ?? "").trim(); if (!q) return;
+    S.wq2 = q; S.wasking = true; S.wans = null; renderWiki();
     try { S.wans = { q, ...(await api.wiki.ask(q)) }; } catch (err) { fail(err); }
     S.wasking = false; renderWiki();
-  } }, S.wasking ? "Looking…" : "Ask");
-  const out = [];
-  const a = S.wans;
-  if (a) {
-    if (!a.covered) out.push(h("p", { class: "lm-wmeta" }, `The wiki doesn't cover this yet. ${a.why || "Nothing it holds answers it with a quote."} Add the class that teaches it, or ask in the class chat.`));
-    else {
-      out.push(h("div", { class: "lm-wquote" }, ...a.sentences.flatMap((s, i) => [i ? " " : "", s.text, h("sup", {}, ` [${s.cites.join(", ")}]`)])),
-        h("h3", {}, "Where this comes from"),
-        ...a.used.map((e, i) => h("div", { class: "lm-wquote" }, h("b", {}, `[${i + 1}] `),
-          h("button", { type: "button", class: "lm-wlink", onclick: () => { S.wid = e.conceptId; renderWiki(); scrollTo({ top: 0 }); } }, e.label),
-          h("div", {}, `"${e.quote}"`),
-          h("div", { class: "lm-wmeta" }, `${e.classTitle}, ${e.src === "notes" ? "from the class notes" : hhmm(new Date(e.ts))}${e.approx ? " · close match (wording differs slightly)" : ""}`))));
-    }
-  }
-  return [h("div", { class: "lm-wtools" }, box, go), ...out];
+  };
+  const go = h("button", { type: "button", class: "small", disabled: S.wasking, onclick: () => run(S.wq2) }, S.wasking ? "Looking…" : "Ask");
+  const top = api.wiki.listConcepts(wiki, "").slice(0, 3);
+  const chips = !S.wans && !S.wasking && top.length ? h("div", { class: "lm-qchips" }, ...top.map((c) => h("button", { type: "button", class: "lm-qchip", onclick: () => run(`What is ${c.name}?`) }, `What is ${c.name}?`))) : null;
+  const a = S.wans, out = [];
+  if (a && !a.covered) out.push(h("div", { class: "lm-answer lm-none" }, `The wiki doesn't cover this yet. ${a.why || "Nothing it holds answers it with a quote."} Add the class that teaches it, or ask in the class chat.`));
+  else if (a) out.push(h("div", { class: "lm-answer" },
+    h("p", { class: "lm-atext" }, ...a.sentences.flatMap((x, i) => [i ? " " : "", x.text, h("sup", {}, ` [${x.cites.join(", ")}]`)])),
+    h("h4", {}, "Where this comes from"),
+    ...a.used.map((e, i) => h("div", { class: "lm-wquote" }, h("b", {}, `[${i + 1}] `),
+      h("button", { type: "button", class: "lm-wlink", onclick: () => { S.wid = e.conceptId; renderWiki(); scrollTo({ top: 0 }); } }, e.label),
+      h("div", {}, `"${e.quote}"`),
+      h("div", { class: "lm-wmeta" }, `${e.classTitle}, ${e.src === "notes" ? "from the class notes" : hhmm(new Date(e.ts))}${e.approx ? " · close match (wording differs slightly)" : ""}`)))));
+  return [h("div", { class: "lm-whero" }, h("h2", {}, "Ask your classes"), h("p", {}, "Answers come only from your saved concepts, each with its quote."),
+    h("div", { class: "lm-askrow" }, box, go), chips), ...out];
 }
 // Possible duplicates: two names in the same subject that look like one idea. Nothing changes until you press a button.
 function dupSection(wiki, api) {
@@ -1578,17 +1612,18 @@ function renderConcept(wiki, id) {
   const when = (ts) => hhmm(new Date(ts));
   wikiPage.replaceChildren(
     h("button", { type: "button", class: "secondary small", onclick: () => { S.wid = null; renderWiki(); } }, "← All concepts"),
-    h("h2", {}, c.name), h("div", { class: "lm-wmeta" }, `Subject: ${c.subject}`),
-    h("p", {}, c.definition || "No definition yet."),
+    h("div", { class: "lm-cpage" },
+    h("h2", {}, c.name), h("span", { class: "lm-pill" }, c.subject),
+    h("p", { class: "lm-cdef" }, c.definition || "No definition yet."),
     ...(c.merged?.length ? [h("div", { class: "lm-wmeta" }, "Also called: ", ...c.merged.flatMap((m, i) => [i ? ", " : "", m.name, " ",
       h("button", { type: "button", class: "secondary small", onclick: async () => { try { await api.wiki.unmerge(c.id, m.id); } catch (err) { fail(err); } } }, "Split back")]))] : []),
     h("h3", {}, "Links"),
-    ...(pg.links.length ? pg.links.map((l) => h("div", {},
+    ...(pg.links.length ? pg.links.map((l) => h("div", { class: "lm-lrow" },
       l.outgoing ? [c.name, ` ${WREL[l.type]} `, open(l.other.id)] : [open(l.other.id), ` ${WREL[l.type]} `, c.name],
       ...l.sources.slice(0, 2).map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}${s.approx ? " · close match (wording differs slightly)" : ""}`))))) : [h("p", { class: "lm-wmeta" }, "No links yet. They appear when the teacher connects this idea to another one.")]),
     ...(pg.elsewhere.length ? [h("p", { class: "lm-wmeta" }, "Same name in other subjects (not merged): ", ...pg.elsewhere.flatMap((o, i) => [i ? ", " : "", open(o.id), ` (${o.subject})`]))] : []),
     h("h3", {}, "Where it came from"),
-    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}${s.approx ? " · close match (wording differs slightly)" : ""}`))));
+    ...c.sources.map((s) => h("div", { class: "lm-wquote" }, `"${s.quote}"`, h("div", { class: "lm-wmeta" }, `${s.classTitle}, ${s.src === "notes" ? "from the class notes" : when(s.ts)}${s.approx ? " · close match (wording differs slightly)" : ""}`)))));
 }
 
 // ---------- Reminders page ----------
