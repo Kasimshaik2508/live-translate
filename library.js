@@ -526,6 +526,139 @@ css.textContent = `
   body[data-page=concepts] main { max-width: 1080px; }
   .lm-rcard { border-radius: 12px; }
   #cnGate .authlinks button { width: auto; min-height: 40px; padding: 4px; font-size: .9rem; }
+
+  /* ================= Class notes as a course page, Concepts as a topic library ================= */
+  #notesPage { grid-template-columns: 330px minmax(0, 1fr); }
+  button.small > .lm-ic { width: 15px; height: 15px; flex: none; }
+  .lm-libhead h2 { font-weight: 800; font-size: 1.15rem; }
+  .lm-ghead { gap: 10px; padding: 8px 4px 8px 8px; }
+  .lm-ghead .lm-gico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--c); color: #fff; }
+  .lm-ghead .lm-gico .lm-ic { width: 20px; height: 20px; }
+  .lm-gwrap { flex: 1; min-width: 0; }
+  .lm-ghead .lm-gname { display: block; font-weight: 700; font-size: .96rem; }
+  .lm-ghead .lm-count { display: block; font-size: .8rem; }
+  .lm-ghead .lm-ic.chev { order: 3; margin-right: 2px; }
+  .lm-kids { margin: 0 0 10px 25px; padding-left: 12px; border-left-color: var(--line); }
+  .lm-kids .lm-cic { display: none; }
+  .lm-kids .lm-cic.rec { display: grid; }
+  .lm-class { padding: 9px 4px 9px 10px; border-radius: 10px; }
+  .lm-class[aria-current=true] { background: var(--accent-soft); border-color: transparent; }
+  .lm-class[aria-current=true] .lm-ctitle { color: var(--accent); font-weight: 750; }
+  .lm-class .lm-cmeta { font-size: .8rem; }
+  .lm-class.lm-frow, .lm-class.lm-frow[aria-current=true] { border: 0; margin-top: 2px; padding: 9px 10px; }
+  .lm-class.lm-frow .lm-ctitle { font-size: .88rem; }
+
+  /* the coloured top of a class, a subject or a concept */
+  .lm-head, .lm-chead { position: relative; background: var(--c, var(--ink)); color: #fff; border-bottom: 0; overflow: hidden; }
+  .lm-head { padding: 22px 22px 20px; gap: 14px; flex: none; }
+  .lm-rings { position: absolute; inset: 0; pointer-events: none; }
+  .lm-rings svg { position: absolute; right: 0; top: 0; width: 340px; max-width: 100%; height: 100%; }
+  .lm-head > :not(.lm-rings), .lm-chead > :not(.lm-rings) { position: relative; }
+  .lm-head .lm-hic { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; background: rgba(255,255,255,.18); }
+  .lm-head .lm-hic .lm-ic { width: 28px; height: 28px; }
+  .lm-htext h2 { font-size: 1.4rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+  .lm-htext small { color: #fff; font-size: .88rem; }
+  .lm-head .lm-rec { color: #fff; }
+  .lm-head .lm-cont { background: var(--sun); color: #14213d; min-height: 44px; }
+  .lm-head .lm-morebtn, .lm-head .lm-back { background: rgba(255,255,255,.16); color: #fff; border: 0; min-height: 44px; }
+  .lm-tabs { flex: none; display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .lm-tabs button { min-height: 48px; padding: 0 14px; border-radius: 0; background: transparent; color: var(--muted); font-size: .98rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .lm-tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
+  .lm-tabs i { font-style: normal; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--soft); color: var(--muted); font-size: .78rem; }
+  .lm-tabs i:empty { display: none; }
+  .lm-scroll { padding: 22px; scroll-behavior: auto; }
+  .lm-scroll[data-tab=notes] :is(.lm-files, .lm-chips, .lm-msgs), .lm-scroll[data-tab=ask] :is(.lm-files, .lm-summary), .lm-scroll[data-tab=files] :is(.lm-summary, .lm-chips, .lm-msgs) { display: none; }
+  .lm-chatcol:has(.lm-scroll[data-tab=files]) .lm-composer { display: none; }
+
+  /* notes read like a page */
+  .lm-summary { background: transparent; border: 0; border-radius: 0; overflow: visible; }
+  .lm-sumhead { padding: 0 0 6px; }
+  .lm-sumhead b, .lm-fhead b { font-size: 1.15rem; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .lm-sumbody { padding: 0; max-height: none; font-size: 1.04rem; line-height: 1.65; }
+  .lm-sumbody :is(h3, h4, h5, h6) { font-size: 1.16rem; font-weight: 800; line-height: 1.3; margin: 24px 0 8px; } .lm-sumbody > :first-child { margin-top: 10px; }
+  .lm-sumbody li { margin-bottom: 6px; }
+  .lm-files { border: 0; background: transparent; padding: 0; border-radius: 0; }
+  .lm-files.drop { outline: 2px dashed var(--accent); outline-offset: 8px; }
+  .lm-fhint { font-size: .95rem; line-height: 1.5; }
+  .lm-flist { max-height: none; gap: 8px; }
+  .lm-file { padding: 10px; border: 1px solid var(--line); }
+  .lm-inner > .hm-cards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+
+  /* study tools: tiles before the first question, a slim row afterwards */
+  .lm-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .lm-chip { --c: var(--accent); display: grid; grid-template-columns: 40px 1fr; column-gap: 12px; align-items: center; align-content: center; justify-items: start; text-align: left; white-space: normal; min-height: 68px; padding: 12px; border: 0; border-radius: 12px;
+    background: color-mix(in srgb, var(--c) var(--tint), var(--panel)); font-weight: 750; font-size: .97rem; line-height: 1.25; }
+  .lm-chip .lm-ic { grid-row: 1 / span 2; width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--c); color: #fff; }
+  .lm-chip::after { content: attr(data-hint); grid-column: 2; font-weight: 500; font-size: .82rem; color: var(--muted); }
+  .lm-chips.compact { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lm-chips.compact .lm-chip { display: inline-flex; gap: 8px; min-height: 38px; padding: 6px 12px 6px 8px; font-size: .88rem; }
+  .lm-chips.compact .lm-chip .lm-ic { width: 24px; height: 24px; padding: 5px; border-radius: 7px; }
+  .lm-chips.compact .lm-chip::after { content: none; }
+  .lm-cbox { border-radius: 16px; background: var(--panel); border: 1.5px solid var(--line); }
+  .lm-crow select { background-color: var(--soft); }
+  .lm-u { background: var(--accent); color: var(--accent-text); border-radius: 16px 16px 4px 16px; }
+  .lm-a .lm-av { background: var(--sun); color: #14213d; border-radius: 10px; }
+
+  @media (max-width: 899px) {
+    #notesPage { grid-template-columns: minmax(0, 1fr); }
+    .lm-head { padding: 14px; gap: 10px; } .lm-head .lm-hic { display: none; }
+    .lm-htext h2 { font-size: 1.15rem; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .lm-htext small { font-size: .82rem; }
+    .lm-tabs { padding: 0 4px; } .lm-tabs button { flex: 1; padding: 0 6px; }
+    .lm-scroll { padding: 16px 14px; }
+    .lm-chips { margin: 0; padding: 0; overflow: visible; grid-template-columns: 1fr 1fr; }
+    .lm-chip { grid-template-columns: 1fr; row-gap: 3px; align-content: start; } .lm-chip .lm-ic { grid-row: auto; margin-bottom: 6px; } .lm-chip::after { grid-column: 1; }
+    .lm-chips.compact { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px; padding: 0 14px 2px; scrollbar-width: none; } .lm-chips.compact .lm-chip .lm-ic { margin: 0; }
+    .lm-cbox { padding-left: 10px; } .lm-crow { gap: 5px; } .lm-crow select { flex: 1 1 0; min-width: 0; max-width: none; padding-left: 9px; padding-right: 21px; font-size: .82rem; background-position: right 5px center; } #lmScope { flex-grow: 1.25; }
+    .lm-crow .lm-sp, .lm-livebtn > span:last-child { display: none; } .lm-livebtn { padding: 0 9px; }
+    .lm-inner > .hm-cards { margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; overflow: visible; } .lm-inner .hm-cover { height: 72px; }
+  }
+
+  /* small laptops and tablets held sideways */
+  @media (min-width: 900px) and (max-width: 1180px) {
+    #notesPage { grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
+    .lm-libhead { flex-wrap: wrap; } .lm-libhead h2 { flex: 1 1 100%; } .lm-libhead button { flex: 1; }
+    .lm-head .lm-hic, .lm-head .lm-cont-txt, .lm-livebtn > span:last-child { display: none; } .lm-livebtn { padding: 0 9px; }
+    .lm-crow { gap: 5px; } .lm-crow .lm-sp { display: none; } .lm-crow select { flex: 1 1 0; min-width: 0; max-width: none; padding-left: 10px; padding-right: 24px; }
+  }
+  /* Concepts */
+  .lm-whero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: center; margin: 0 0 24px; padding: 30px 34px; border-radius: 20px; background: var(--ink); color: #fff; }
+  .lm-whero > svg { width: 100%; }
+  .lm-whero h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 800; letter-spacing: -.02em; }
+  .lm-whero p { color: #c6d2ee; font-size: 1rem; margin: 4px 0 16px; }
+  .lm-whero .lm-askrow input { background: #fff !important; color: #14213d !important; border-color: #fff !important; min-height: 48px; } .lm-whero input::placeholder { color: #5b667d; }
+  .lm-whero .lm-askrow button { min-height: 48px; padding: 0 22px; background: var(--sun); color: #14213d; }
+  .lm-whero .lm-qchip { background: rgba(255,255,255,.12); color: #fff; }
+  .lm-wbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+  .lm-wbar h2 { margin: 0; font-size: 1.3rem; font-weight: 800; flex: 1 1 auto; }
+  .lm-wbar input { flex: 0 1 280px; width: auto !important; background: var(--panel) !important; }
+  .lm-subj { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+  .lm-subj button { min-height: 40px; padding: 6px 14px 6px 10px; gap: 8px; border-radius: 10px; font-size: .92rem; background: color-mix(in srgb, var(--c) var(--tint), var(--panel)); color: var(--text); }
+  .lm-subj button .lm-ic { width: 18px; height: 18px; } .lm-subj button small { font-weight: 600; opacity: .75; }
+  .lm-subj button[aria-pressed=true] { background: var(--c); color: #fff; }
+  .lm-ccard { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; align-items: start; align-content: start; justify-items: start; text-align: left; }
+  .lm-ccard > .lm-ic { width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--c); color: #fff; }
+  .lm-ccard small { margin: 2px 0 0; color: var(--muted); }
+  .lm-ccard .lm-wmeta { grid-column: 1 / -1; margin: 10px 0 0; }
+  @media (hover: hover) { .lm-ccard:hover:not(:disabled) { filter: none; box-shadow: 0 8px 22px rgba(20,33,61,.13); } }
+  .lm-morecards { grid-column: 1 / -1; justify-self: center; }
+  .lm-wfold > summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; list-style: none; font-size: 1rem; }
+  .lm-wfold > summary::-webkit-details-marker { display: none; }
+  .lm-wfold > summary::after { content: "+"; font-size: 1.4rem; font-weight: 500; color: var(--accent); } .lm-wfold[open] > summary::after { content: "−"; }
+  .lm-wfold details > summary { cursor: pointer; padding: 8px 0; }
+  .lm-pair + .lm-wmeta { margin: 8px 0; }
+  .lm-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lm-pair > div { padding: 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+  .lm-cpage { padding: 0 0 12px; overflow: hidden; } .lm-cpage > :not(.lm-chead) { margin-left: 24px; margin-right: 24px; }
+  .lm-chead { display: block; padding: 26px 24px; } .lm-chead h2 { color: #fff; font-size: clamp(1.45rem, 4vw, 2rem); font-weight: 800; letter-spacing: -.02em; margin: 0 0 8px; } .lm-chead .lm-pill { background: rgba(255,255,255,.2); color: #fff; }
+  .lm-cpage h3 { font-size: 1.1rem; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--text); margin-top: 24px; }
+  .lm-cdef { font-size: 1.12rem; margin-top: 20px; }
+  @media (max-width: 720px) {
+    .lm-whero { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; border-radius: 16px; } .lm-whero > svg { display: none; }
+    .lm-wbar input { flex: 1 1 100%; } .lm-wbar h2 { flex: 1; }
+    .lm-subj { flex-wrap: nowrap; overflow-x: auto; margin-left: -14px; margin-right: -14px; padding: 0 14px 2px; scrollbar-width: none; } .lm-subj button { flex: none; }
+    .lm-pair { grid-template-columns: 1fr; } .lm-cpage > :not(.lm-chead) { margin-left: 16px; margin-right: 16px; } .lm-chead { padding: 22px 16px; }
+  }
 `;
 document.head.append(css);
 
@@ -728,8 +861,9 @@ function renderListBody() {
   const matches = (s) => !q || s.title.toLowerCase().includes(q);
   const sessions = [...api.sessions].sort(byNewest);
   body.replaceChildren();
-  if (!q) body.append(filesRow("General files", S.selFolder === "general", () => openFolderFiles("general"), false));
+  const general = () => { if (!q) body.append(filesRow("General files", S.selFolder === "general", () => openFolderFiles("general"), false)); };
   if (!sessions.length) {
+    general();
     body.append(h("div", { class: "lm-empty" }, "No classes yet. Open ", h("b", {}, "Live translation"), " and press Start class session. Your class will show up here."));
     return;
   }
@@ -748,14 +882,14 @@ function renderListBody() {
         { label: "Rename folder", run: () => renameFolder(f) },
         { label: "Delete folder", danger: true, run: () => removeFolder(f) },
       ]); } }, icon("more"));
-    const startBtn = h("button", { type: "button", class: "lm-more lm-startfolder", "aria-label": `Start a class in ${f.name}`, title: "Start a class in this folder",
-      onclick: (e) => { e.stopPropagation(); startClassIn(f.id); } }, icon("live"));
     const head = h("div", { class: "lm-ghead", role: "button", tabindex: "0", "aria-expanded": String(open),
       onclick: () => toggleFolder(f.id), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(f.id); } } },
-      icon("chev", "chev"), (() => { const ic = icon("folder", "fold"); ic.style.setProperty("--c", subjectLook(f.name).color); return ic; })(), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), startBtn, more);
+      h("span", { class: "lm-gico", "aria-hidden": "true", style: `--c:${subjectLook(f.name).color}` }, icon(subjectLook(f.name).icon)),
+      h("span", { class: "lm-gwrap" }, h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, `${inside.length} class${inside.length === 1 ? "" : "es"}`)),
+      icon("chev", "chev"), more);
     const group = h("div", { class: `lm-group${open ? " open" : ""}`, "data-folder": String(f.id) }, head,
       open && h("div", { class: "lm-kids" },
-        list.length ? list.map(classRow) : h("div", { class: "lm-none" }, "No classes in this folder yet. Tap the ", icon("live"), " mic to start one, or drag a class here."),
+        list.length ? list.map(classRow) : h("div", { class: "lm-none" }, "No classes in this folder yet. Use its ⋯ menu to start one, or drag a class here."),
         !q && filesRow("Folder files", S.selFolder === f.id && S.sel == null, () => openFolderFiles(f.id), true)));
     wireDrop(group, f.id);
     body.append(group);
@@ -769,6 +903,7 @@ function renderListBody() {
     body.append(wrap);
     shown += loose.length;
   }
+  general();
   if (q && !shown) body.append(h("div", { class: "lm-empty" }, `Nothing matches "${S.q}".`));
 }
 
@@ -787,7 +922,7 @@ function classRow(s) {
   const api = A();
   const rec = api.recordingId === s.id;
   const d = new Date(s.startedAt);
-  const meta = `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${api.fmtTime(s.startedAt)}${s.kind === "meeting" ? " · Meeting" : ""}`;
+  const meta = `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${s.kind === "meeting" ? " · Meeting" : ""}`;
   const more = h("button", { type: "button", class: "lm-more", "aria-label": `Options for ${s.title}`,
     onclick: (e) => { e.stopPropagation(); openMenu(more, classMenu(s)); } }, icon("more"));
   const row = h("div", { class: "lm-class", role: "button", tabindex: "0", draggable: "true", "aria-current": String(S.sel === s.id),
@@ -957,11 +1092,28 @@ function continueRecording(id) {
 
 // ---------- right: one class ----------
 function openClass(id) {
-  S.sel = id; S.selFolder = null; S.view = "chat"; S.expanded = false; S.scope = "class";
+  S.sel = id; S.selFolder = null; S.view = "chat"; S.scope = "class"; S.tab = "notes";
   store.set("lm_last_class", id);
   renderAll();
-  const sc = $("#lmScroll"); if (sc) sc.scrollTop = sc.scrollHeight;
 }
+
+// A class page has three tabs, like a course page: read the notes, ask about them, see the files.
+S.tab = "notes";
+const TABS = [["notes", "Notes"], ["ask", "Study"], ["files", "Files"]];
+function setTab(tab) {
+  S.tab = tab;
+  const sc = $("#lmScroll"); if (!sc) return;
+  sc.dataset.tab = tab;
+  document.querySelectorAll("#lmTabs button").forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+  sc.scrollTop = tab === "ask" && S.sel != null && loadChat(S.sel).length ? sc.scrollHeight : 0;
+}
+const buildTabs = () => h("div", { class: "lm-tabs", id: "lmTabs", role: "tablist", "aria-label": "Class page",
+  onkeydown: (e) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!step) return;
+    const at = TABS.findIndex(([k]) => k === S.tab); setTab(TABS[(at + step + TABS.length) % TABS.length][0]);
+    $("#lmTabs [aria-selected=true]")?.focus();
+  } }, ...TABS.map(([k, label]) => h("button", { type: "button", role: "tab", "data-tab": k, onclick: () => setTab(k) }, label, k === "files" ? h("i", { id: "lmFileCount" }) : null)));
+const rings = () => h("span", { class: "lm-rings", "aria-hidden": "true", html: COVER });
 
 function buildHead(s) {
   const api = A();
@@ -972,8 +1124,10 @@ function buildHead(s) {
   const cont = h("button", { type: "button", class: "small lm-cont", onclick: () => continueRecording(s.id) },
     icon("live"), h("span", { class: "lm-cont-txt" }, rec ? "Open live view" : "Continue recording"));
   cont.querySelector(".lm-ic").style.cssText = "width:16px;height:16px";
-  return h("div", { class: "lm-head", id: "lmHead" },
+  const look = lookOf(s);
+  return h("div", { class: "lm-head", id: "lmHead", style: `--c:${look.color}` }, rings(),
     h("button", { type: "button", class: "lm-back", "aria-label": "Back to classes", onclick: () => { S.view = "list"; page.dataset.view = "list"; } }, icon("back")),
+    h("span", { class: "lm-hic", "aria-hidden": "true" }, icon(look.icon)),
     h("div", { class: "lm-htext" },
       h("h2", {}, s.title),
       h("small", {}, `${new Date(s.startedAt).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} · ${api.fmtTime(s.startedAt)}`,
@@ -998,12 +1152,12 @@ function renderChat() {
       !api.sessions.length && h("button", { type: "button", onclick: () => setPage("live") }, "Go to Live translation"))));
     return;
   }
-  col.append(buildHead(s));
+  col.append(buildHead(s), buildTabs());
 
-  const summary = h("div", { class: `lm-summary${S.expanded ? " open" : ""}`, id: "lmSummary" });
+  const summary = h("div", { class: "lm-summary open", id: "lmSummary" });
   const msgs = h("div", { class: "lm-msgs", id: "lmMsgs" });
   const chips = h("div", { class: "lm-chips", id: "lmChips" }, ...QUICK.map((c) =>
-    h("button", { type: "button", class: "lm-chip", onclick: () => (c.special === "talk" ? talkItThrough(s) : c.special === "catchup" ? catchupFlow(s, c) : send(c.label, c)), title: c.hint }, icon("spark"), c.label)));
+    h("button", { type: "button", class: "lm-chip", onclick: () => (c.special === "talk" ? talkItThrough(s) : c.special === "catchup" ? catchupFlow(s, c) : send(c.label, c)), title: c.hint, "data-hint": c.hint, style: `--c:${c.color}` }, icon(c.icon), c.label)));
   const files = h("div", { class: "lm-files", id: "lmFiles" });
   col.append(h("div", { class: "lm-scroll", id: "lmScroll" }, h("div", { class: "lm-inner" }, summary, files, chips, msgs)));
 
@@ -1011,9 +1165,9 @@ function renderChat() {
   const sendBtn = h("button", { type: "submit", class: "lm-send", "aria-label": "Send" }, icon("send"));
   const langSel = h("select", { class: "lm-lang", id: "lmLang", "aria-label": "Reply language", title: "The language Gemini answers in (also used by Explain visually and Talk it through)",
     onchange: (e) => A().setReplyLang(e.target.value) },
-    ...A().langs.map((l) => h("option", { value: l.id }, `Reply: ${l.label}`)));
+    ...A().langs.map((l) => h("option", { value: l.id }, l.label)));
   langSel.value = A().replyLang;
-  const liveBtn = h("button", { type: "button", class: "lm-livebtn", "aria-label": "Talk it through (voice conversation)", title: "Talk it through: a spoken Q&A about what is selected in Searching",
+  const liveBtn = h("button", { type: "button", class: "lm-livebtn", "aria-label": "Talk it through (voice conversation)", title: "Talk it through: a spoken Q&A about the classes chosen here",
     onclick: () => talkItThrough(s) }, icon("live"), h("span", {}, "Talk"));
   const scope = h("select", { "aria-label": "What to search", id: "lmScope", onchange: (e) => { S.scope = e.target.value; } });
   fillScope(scope, s);
@@ -1031,14 +1185,15 @@ function renderChat() {
   renderFiles({ sessionId: s.id });
   renderPending();
   renderMsgs();
+  setTab(S.tab);
 }
 
 function fillScope(select, s) {
   const api = A();
-  select.replaceChildren(new Option("Searching: this class", "class"));
+  select.replaceChildren(new Option("This class", "class"));
   const inFolder = s.folderId != null ? api.sessions.filter((x) => x.folderId === s.folderId) : [];
-  if (inFolder.length > 1) select.append(new Option(`Searching: folder "${api.folders.find((f) => f.id === s.folderId)?.name}" (${inFolder.length} classes)`, "folder"));
-  if (api.sessions.length > 1) select.append(new Option(`Searching: all my classes (${api.sessions.length})`, "all"));
+  if (inFolder.length > 1) select.append(new Option(`Folder "${api.folders.find((f) => f.id === s.folderId)?.name}" (${inFolder.length} classes)`, "folder"));
+  if (api.sessions.length > 1) select.append(new Option(`All my classes (${api.sessions.length})`, "all"));
   if (![...select.options].some((o) => o.value === S.scope)) S.scope = "class";
   select.value = S.scope;
 }
@@ -1064,15 +1219,6 @@ async function renderSummary(s) {
     renderSummary(s);
   } }, "Update notes");
   box.replaceChildren(h("div", { class: "lm-sumhead" }, h("b", {}, "Class notes"), upd), body);
-  // Long notes are clipped with a fade; one button opens the rest.
-  requestAnimationFrame(() => {
-    if (token !== sumToken) return;
-    const long = body.scrollHeight > body.clientHeight + 8 || S.expanded;
-    body.classList.toggle("clip", long && !S.expanded);
-    if (long) box.append(h("div", { class: "lm-sumfoot" }, h("button", { type: "button", class: "secondary small",
-      onclick: () => { S.expanded = !S.expanded; box.classList.toggle("open", S.expanded); body.classList.toggle("clip", false); renderSummary(s); } },
-      S.expanded ? "Show less" : "Show full notes")));
-  });
 }
 
 function msgNode(m) {
@@ -1172,8 +1318,9 @@ function renderMsgs() {
   if (!box || S.sel == null) return;
   const msgs = loadChat(S.sel);
   box.replaceChildren(...msgs.map(msgNode));
+  $("#lmChips")?.classList.toggle("compact", msgs.length > 0);
   if (S.busy.has(S.sel)) box.append(h("div", { class: "lm-a" }, h("div", { class: "lm-av" }, icon("spark")), h("div", { class: "lm-think", "aria-label": "Thinking" }, h("i"), h("i"), h("i"))));
-  const sc = $("#lmScroll"); if (sc) requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
+  const sc = $("#lmScroll"); if (sc) requestAnimationFrame(() => { if (S.tab === "ask" && msgs.length) sc.scrollTop = sc.scrollHeight; });
 }
 
 
@@ -1251,6 +1398,7 @@ async function renderFiles(target) {
   catch { if (token === filesToken) box.querySelector(".lm-fhint").textContent = "Files need a one-time setup in your online database (see the setup SQL)."; return; }
   if (token !== filesToken || key !== targetKey(currentTarget() ?? { sessionId: -1 })) return;
   const hint = box.querySelector(".lm-fhint");
+  const count = $("#lmFileCount"); if (count) count.textContent = list.length ? String(list.length) : "";
   if (!list.length) {
     hint.textContent = target.sessionId != null
       ? "Add photos, PDFs, slides or videos for this class. Drop them here or press Add files. PDFs and photos are also read when you ask a question. Videos, slides and files over 10 MB stay on this device only."
@@ -1310,15 +1458,15 @@ document.addEventListener("drop", (e) => {
 
 // Quick actions. "prompt" is what Gemini is asked; "label" is what shows in the chat.
 const QUICK = [
-  { label: "Summarize", hint: "A short summary", prompt: "Summarize this class in a short, clear list of the main ideas. Keep it brief." },
-  { label: "Key points", hint: "What to remember", prompt: "List the key points, definitions and any formulas or dates I should remember from this class." },
-  { label: "Quiz me", hint: "Practice questions", prompt: "Quiz me on this class. Ask ONE question now and wait for my answer. After I answer, tell me if I was right, explain briefly, then ask the next question. In the 'Beyond the class' part just leave a short hint, not the answer." },
-  { label: "What did I miss", hint: "The times you were away, or a time you choose", special: "catchup" },
-  { label: "Explain visually", hint: "A simple explanation with a diagram", special: "visual" },
-  { label: "Talk it through", hint: "A spoken Q&A with a score at the end", special: "talk" },
-  { label: "Study guide", hint: "Overview, key terms, practice questions", special: "guide" },
-  { label: "Flashcards", hint: "Flip cards to test yourself", special: "cards" },
-  { label: "Mind map", hint: "The class as a map of ideas", special: "map" },
+  { label: "Summarize", color: "#1d56db", icon: "notes", hint: "A short summary", prompt: "Summarize this class in a short, clear list of the main ideas. Keep it brief." },
+  { label: "Key points", color: "#94620a", icon: "spark", hint: "What to remember", prompt: "List the key points, definitions and any formulas or dates I should remember from this class." },
+  { label: "Quiz me", color: "#6b4fc4", icon: "talk", hint: "Practice questions", prompt: "Quiz me on this class. Ask ONE question now and wait for my answer. After I answer, tell me if I was right, explain briefly, then ask the next question. In the 'Beyond the class' part just leave a short hint, not the answer." },
+  { label: "What did I miss", color: "#b3303f", icon: "reminders", hint: "The times you were away, or a time you choose", special: "catchup" },
+  { label: "Explain visually", color: "#2f7a35", icon: "chart", hint: "A simple explanation with a diagram", special: "visual" },
+  { label: "Talk it through", color: "#a62f6d", icon: "live", hint: "A spoken Q&A with a score at the end", special: "talk" },
+  { label: "Study guide", color: "#0f766e", icon: "book", hint: "Overview, key terms, practice questions", special: "guide" },
+  { label: "Flashcards", color: "#b8451f", icon: "cards", hint: "Flip cards to test yourself", special: "cards" },
+  { label: "Mind map", color: "#1d56db", icon: "concepts", hint: "The class as a map of ideas", special: "map" },
 ];
 
 async function send(text, quick = null) {
@@ -1333,6 +1481,7 @@ async function send(text, quick = null) {
   saveChat(id, msgs);
   S.recent[`c${id}`] = []; renderPending();
   S.busy.add(id);
+  setTab("ask");
   renderMsgs();
   let reply;
   try {
@@ -1375,6 +1524,7 @@ async function send(text, quick = null) {
 const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 const dayOf = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 async function catchupFlow(s, chip) {
+  setTab("ask");
   const api = A(), id = s.id;
   const live = api.recordingId === id;
   const gaps = api.awayGaps(id);
@@ -1450,6 +1600,7 @@ const scopeIds = (s) => {
     : S.scope === "folder" && s.folderId != null ? api.sessions.filter((x) => x.folderId === s.folderId).map((x) => x.id) : [s.id];
 };
 async function talkItThrough(s) {
+  setTab("ask");
   const api = A();
   const ids = scopeIds(s); // the search space chosen under the message box
   const spaceName = S.scope === "all" ? `all your classes (${ids.length})` : S.scope === "folder" && s.folderId != null ? `the folder "${api.folders.find((f) => f.id === s.folderId)?.name}"` : s.title;
@@ -1565,27 +1716,23 @@ function renderFolderPane() {
   page.dataset.view = S.view;
   const classes = general ? [] : api.sessions.filter((x) => x.folderId === folder.id).sort(byNewest);
   const target = general ? {} : { folderId: folder.id };
-  col.append(h("div", { class: "lm-head", id: "lmHead" },
+  const look = general ? { color: "#33415f", icon: "clip" } : subjectLook(folder.name);
+  col.append(h("div", { class: "lm-head", id: "lmHead", style: `--c:${look.color}` }, rings(),
     h("button", { type: "button", class: "lm-back", "aria-label": "Back to classes", onclick: () => { S.view = "list"; page.dataset.view = "list"; } }, icon("back")),
+    h("span", { class: "lm-hic", "aria-hidden": "true" }, icon(look.icon)),
     h("div", { class: "lm-htext" }, h("h2", {}, general ? "General files" : folder.name),
-      h("small", {}, general ? "Not tied to any class or folder" : `Folder files · shared by ${classes.length} class${classes.length === 1 ? "" : "es"}`)),
+      h("small", {}, general ? "Not tied to any class or folder" : `${classes.length} class${classes.length === 1 ? "" : "es"}`)),
     (() => { const b = h("button", { type: "button", class: "small lm-cont", onclick: () => startClassIn(general ? null : folder.id) },
       icon("live"), h("span", { class: "lm-cont-txt" }, general ? "New class" : "Start class here"));
       b.querySelector(".lm-ic").style.cssText = "width:16px;height:16px"; return b; })()));
   const files = h("div", { class: "lm-files", id: "lmFiles" });
   const inner = h("div", { class: "lm-inner" }, files);
   if (!general) {
-    inner.append(h("div", { class: "lm-files" },
-      h("div", { class: "lm-fhead" }, icon("folder"), h("b", {}, "Classes in this folder")),
-      classes.length
-        ? h("div", { class: "lm-flist" }, classes.map((c) => h("div", { class: "lm-file", role: "button", tabindex: "0", onclick: () => openClass(c.id),
-            onkeydown: (e) => { if (e.key === "Enter") openClass(c.id); } },
-            h("div", { class: "lm-ftext" }, h("div", { class: "lm-fname" }, c.title),
-              h("div", { class: "lm-fmeta" }, new Date(c.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }))))))
-        : h("p", { class: "lm-fhint" }, "No classes yet. Move a class here with its ⋯ menu, or drag it onto the folder.")));
+    inner.prepend(h("div", { class: "lm-fhead" }, h("b", {}, "Classes")),
+      classes.length ? h("div", { class: "hm-cards" }, classes.map(classCard))
+        : h("p", { class: "lm-fhint" }, "No classes yet. Move a class here with its ⋯ menu, or drag it onto the folder."));
   }
   col.append(h("div", { class: "lm-scroll", id: "lmScroll" }, inner));
-  $(".lm-fhead .lm-ic", inner)?.style.setProperty("width", "16px");
   renderFiles(target);
 }
 
@@ -1625,7 +1772,7 @@ document.addEventListener("cn-change", () => {
 // ---------- Concepts page (the wiki) ----------
 // Everything shown here is plain text set with textContent (via h), never as HTML, so a strange concept name
 // from the model can never run as markup. Each concept shows the class, lecture time and exact quote behind it.
-S.wid = null; S.wq = ""; S.wbusy = false; S.wlast = null;
+S.wid = null; S.wq = ""; S.wbusy = false; S.wlast = null; S.wsub = null; S.wshow = 24;
 const WREL = { "is-a": "is a kind of", "part-of": "is part of", "prerequisite-of": "is needed to understand", "contrasts-with": "contrasts with", "example-of": "is an example of", "used-in": "is used in" };
 async function renderWiki() {
   if (S.page !== "concepts") return;
@@ -1667,24 +1814,39 @@ async function renderWiki() {
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" })); a.download = "class-wiki.zip"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (err) { fail(err); }
   } }, "Export wiki");
-  const search = h("input", { type: "search", placeholder: "Search all concepts…", "aria-label": "Search concepts", value: S.wq, oninput: (e) => { S.wq = e.target.value; list.replaceChildren(...cards()); } });
+  const search = h("input", { type: "search", placeholder: "Search all concepts…", "aria-label": "Search concepts", value: S.wq, oninput: (e) => { S.wq = e.target.value; S.wshow = 24; list.replaceChildren(...cards()); } });
+  // How many links each concept has, and how many concepts each subject has (for the subject buttons).
+  const degree = {}, bySubject = new Map();
+  for (const r of Object.values(wiki.relations)) { degree[r.from] = (degree[r.from] ?? 0) + 1; degree[r.to] = (degree[r.to] ?? 0) + 1; }
+  for (const c of Object.values(wiki.concepts)) bySubject.set(c.subject, (bySubject.get(c.subject) ?? 0) + 1);
+  if (S.wsub && !bySubject.has(S.wsub)) S.wsub = null;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const cards = () => {
-    const found = api.wiki.listConcepts(wiki, S.wq);
+    const found = api.wiki.listConcepts(wiki, S.wq).filter((c) => !S.wsub || c.subject === S.wsub);
     if (!found.length) return [h("div", { class: "lm-blank" }, h("div", {}, h("div", { class: "lm-big" }, icon("concepts")), h("h3", {}, S.wq ? "No concept matches" : "No concepts yet"),
-      h("p", {}, S.wq ? "Try another word." : "Pick a finished class above and press Add class to wiki. Gemini lists the concepts the teacher taught, and each one is kept only with a quote that really appears in the lecture.")))];
-    return found.map((c) => h("button", { type: "button", class: "lm-ccard", style: `--c:${subjectLook(c.subject).color}`, onclick: () => { S.wid = c.id; renderWiki(); } },
-      h("b", {}, c.name), h("small", {}, h("i", {}, c.subject), ` ${c.sources.length} ${c.sources.length === 1 ? "mention" : "mentions"}`),
+      h("p", {}, S.wq ? "Try another word." : "Pick a finished class below and press Add class to wiki. Gemini lists the concepts the teacher taught, and each one is kept only with a quote that really appears in the lecture.")))];
+    const out = found.slice(0, S.wshow).map((c) => h("button", { type: "button", class: "lm-ccard", style: `--c:${subjectLook(c.subject).color}`, onclick: () => { S.wid = c.id; renderWiki(); scrollTo({ top: 0 }); } },
+      icon(subjectLook(c.subject).icon), h("span", {}, h("b", {}, c.name), h("small", {}, `${c.subject} · ${plural(c.sources.length, "mention")}${degree[c.id] ? ` · ${plural(degree[c.id], "link")}` : ""}`)),
       c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null));
+    if (found.length > S.wshow) out.push(h("button", { type: "button", class: "secondary lm-morecards", onclick: () => { S.wshow += 24; list.replaceChildren(...cards()); } }, `Show more (${found.length - S.wshow} left)`));
+    return out;
   };
   const list = h("div", { class: "lm-ccards" }, ...cards());
   const empty = !Object.keys(wiki.concepts).length;
+  const subjectButton = (name, n) => { const look = name ? subjectLook(name) : { color: "#1d56db", icon: "concepts" };
+    return h("button", { type: "button", style: `--c:${look.color}`, "aria-pressed": String(S.wsub === name), onclick: () => { S.wsub = name; S.wshow = 24; renderWiki(); } }, icon(look.icon), name ?? "All", h("small", {}, String(n))); };
   const tools = h("details", { class: "lm-wfold", open: empty || S.wbusy || S.wtoolsOpen },
     h("summary", { onclick: (e) => { S.wtoolsOpen = !e.currentTarget.parentElement.open; } }, "Add or update classes"), h("div", { class: "lm-wtools" }, pick), h("div", { class: "lm-wtools" }, build, paste, exp));
   wikiPage.replaceChildren(...askSection(api, wiki),
-    ...(empty ? [] : [h("div", { class: "lm-wsearch" }, search), h("p", { class: "lm-wcount" }, `${Object.keys(wiki.concepts).length} concepts · ${Object.keys(wiki.relations).length} links · ${Object.keys(wiki.classes).length} classes. Saved on this device.`)]),
-    ...dupSection(wiki, api), list, tools,
+    ...(empty ? [] : [
+      h("div", { class: "lm-wbar" }, h("h2", {}, "All concepts"), h("button", { type: "button", class: "secondary small", onclick: () => { S.wtoolsOpen = true; tools.open = true; tools.scrollIntoView({ behavior: "smooth", block: "center" }); } }, icon("plus"), "Add a class"), search),
+      h("div", { class: "lm-subj", role: "group", "aria-label": "Subject" }, subjectButton(null, Object.keys(wiki.concepts).length), ...[...bySubject].sort((x, y) => y[1] - x[1]).map(([n, k]) => subjectButton(n, k))),
+      h("p", { class: "lm-wcount" }, `${plural(Object.keys(wiki.concepts).length, "concept")} · ${plural(Object.keys(wiki.relations).length, "link")} · ${Object.keys(wiki.classes).length} class${Object.keys(wiki.classes).length === 1 ? "" : "es"}. Saved on this device.`)]),
+    list, ...dupSection(wiki, api), tools,
     ...buildReports(wiki));
 }
+// The Concepts picture: a few linked ideas. Our own drawing.
+const WIKI_ART = '<svg viewBox="0 0 210 150" aria-hidden="true"><g stroke="#4a68b5" stroke-width="4"><path d="M105 75L42 34M105 75L172 38M105 75L52 120M105 75L164 116M42 34L172 38"/></g><circle cx="105" cy="75" r="25" fill="#ffc93c"/><circle cx="42" cy="34" r="17" fill="#7ba6ff"/><circle cx="172" cy="38" r="14" fill="#fff"/><circle cx="52" cy="120" r="13" fill="#fff"/><circle cx="164" cy="116" r="18" fill="#7ba6ff"/></svg>';
 // Ask the wiki: the answer comes only from saved concepts, and each sentence points to numbered quotes underneath it.
 S.wq2 = ""; S.wans = null; S.wasking = false;
 function askSection(api, wiki) {
@@ -1708,8 +1870,9 @@ function askSection(api, wiki) {
       h("button", { type: "button", class: "lm-wlink", onclick: () => { S.wid = e.conceptId; renderWiki(); scrollTo({ top: 0 }); } }, e.label),
       h("div", {}, `"${e.quote}"`),
       h("div", { class: "lm-wmeta" }, `${e.classTitle}, ${e.src === "notes" ? "from the class notes" : hhmm(new Date(e.ts))}${e.approx ? " · close match (wording differs slightly)" : ""}`)))));
-  return [h("div", { class: "lm-whero" }, h("h2", {}, "Ask your classes"), h("p", {}, "Answers come only from your saved concepts, each with its quote."),
-    h("div", { class: "lm-askrow" }, box, go), chips), ...out];
+  const hero = h("div", { class: "lm-whero", html: WIKI_ART });
+  hero.prepend(h("div", {}, h("h2", {}, "Ask your classes"), h("p", {}, "Answers come only from your saved concepts, each with its quote."), h("div", { class: "lm-askrow" }, box, go), chips));
+  return [hero, ...out];
 }
 // Possible duplicates: two names in the same subject that look like one idea. Nothing changes until you press a button.
 function dupSection(wiki, api) {
@@ -1719,19 +1882,19 @@ function dupSection(wiki, api) {
   const card = (p) => {
     const a = wiki.concepts[p.a], b = wiki.concepts[p.b];
     const side = (c) => h("div", {}, h("b", {}, c.name), h("small", {}, ` · ${c.sources.length} ${c.sources.length === 1 ? "mention" : "mentions"}`), c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null);
-    return h("div", { class: "lm-wquote" }, side(a), side(b), h("div", { class: "lm-wmeta" }, `Why suggested: ${p.why}.`),
+    return h("div", { class: "lm-wquote" }, h("div", { class: "lm-pair" }, side(a), side(b)), h("div", { class: "lm-wmeta" }, `Why suggested: ${p.why}.`),
       h("div", { class: "lm-wtools" },
         h("button", { type: "button", class: "small", onclick: act(() => api.wiki.merge(p.a, p.b)) }, `Same idea: keep "${a.name}"`),
         h("button", { type: "button", class: "small", onclick: act(() => api.wiki.merge(p.b, p.a)) }, `Same idea: keep "${b.name}"`),
         h("button", { type: "button", class: "secondary small", onclick: act(() => api.wiki.skip(p.a, p.b)) }, "Different ideas")));
   };
-  return [h("details", { class: "lm-wmeta", open: pairs.length <= 6 }, h("summary", {}, `Possible duplicates (${pairs.length}). You decide, nothing is merged by itself`), ...pairs.map(card))];
+  return [h("details", { class: "lm-wfold lm-wdup", open: S.wdupOpen }, h("summary", { onclick: (e) => { S.wdupOpen = !e.currentTarget.parentElement.open; } }, `Possible duplicates (${pairs.length})`), h("p", { class: "lm-wmeta" }, "You decide. Nothing is merged by itself."), ...pairs.map(card))];
 }
 // One folded section per class: how much text was read, how much was kept, and every item that was left out with the reason.
 function buildReports(wiki) {
   const rows = Object.entries(wiki.classes).filter(([, c]) => c.report);
   if (!rows.length) return [];
-  return [h("h3", {}, "What was kept and left out"),
+  return [h("details", { class: "lm-wfold", open: S.wlast != null || S.wrepOpen }, h("summary", { onclick: (e) => { S.wrepOpen = !e.currentTarget.parentElement.open; } }, "What was kept and left out"),
     ...rows.map(([cid, c]) => {
       const r = c.report, left = (r.asked.concepts - c.concepts) + (r.asked.relations - c.relations);
       return h("details", { class: "lm-wmeta", open: String(S.wlast) === String(cid) }, 
@@ -1744,7 +1907,7 @@ function buildReports(wiki) {
         } }, "Copy this report"),
         r.cut ? h("p", {}, "The class was very long: only the first four parts (about 50,000 characters each) of the lecture lines were read.") : null,
         ...(r.droppedItems.length ? r.droppedItems.map((d) => h("div", { class: "lm-wquote" }, `${d.kind}: ${d.label} (${d.why})`, h("div", { class: "lm-wmeta" }, d.quote ? `Gemini's quote: "${d.quote}"` : "no quote given"))) : [h("p", {}, "Nothing was left out.")]));
-    })];
+    }))];
 }
 function renderConcept(wiki, id) {
   const api = A(), pg = api.wiki.pageOf(wiki, id), c = pg.concept;
@@ -1753,7 +1916,7 @@ function renderConcept(wiki, id) {
   wikiPage.replaceChildren(
     h("button", { type: "button", class: "secondary small", onclick: () => { S.wid = null; renderWiki(); } }, "← All concepts"),
     h("div", { class: "lm-cpage" },
-    h("h2", {}, c.name), h("span", { class: "lm-pill" }, c.subject),
+    h("div", { class: "lm-chead", style: `--c:${subjectLook(c.subject).color}` }, rings(), h("h2", {}, c.name), h("span", { class: "lm-pill" }, c.subject)),
     h("p", { class: "lm-cdef" }, c.definition || "No definition yet."),
     ...(c.merged?.length ? [h("div", { class: "lm-wmeta" }, "Also called: ", ...c.merged.flatMap((m, i) => [i ? ", " : "", m.name, " ",
       h("button", { type: "button", class: "secondary small", onclick: async () => { try { await api.wiki.unmerge(c.id, m.id); } catch (err) { fail(err); } } }, "Split back")]))] : []),
@@ -1877,7 +2040,7 @@ function goToClass(id) {
   openClass(id); setPage("notes", { remember: false }); }
 function goToFolder(id) {
   S.open.add(id); store.set("lm_open_folders", [...S.open]);
-  S.sel = null; S.selFolder = id; S.view = "list";
+  S.sel = null; S.selFolder = id; S.view = "chat";
   setPage("notes", { remember: false });
 }
 // Study tools work on one class, so ask which one first. Nothing is sent to Gemini until a class is chosen.
