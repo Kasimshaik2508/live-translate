@@ -39,6 +39,14 @@ const ICON = {
   reminders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   concepts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 7l7.4.7M7.3 8.2l3.4 7.6M16.8 10.2l-3.4 5.6"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.500v-6h5v6"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M8 15l3.500-4 3 2.500L20 7"/></svg>',
+  brief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.500" width="18" height="12" rx="2"/><path d="M9 7.500V5.500a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 5.500v2M3 13h18"/></svg>',
+  code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.500 7L3.500 12l5 5M15.500 7l5 5-5 5"/></svg>',
+  calc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v6M4 7h6M14 7h6M5 15l4 4M9 15l-4 4M14 15.500h6M14 19h6"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.500C10 5 7 4.500 3.500 5v13.500c3.500-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500V20"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="13" height="12" rx="2"/><path d="M8 4.500h11a2 2 0 0 1 2 2V16"/></svg>',
+  talk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11h-9l-4.500 4V16H4z"/><path d="M8.500 10.500h7"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -391,57 +399,133 @@ css.textContent = `
     box-shadow: 0 10px 30px rgba(0,0,0,.3); transition: opacity .2s, transform .2s; }
   #lmToast.on { opacity: 1; transform: translate(-50%, 0); }
 
-  /* ================= visual refresh: calmer colours, quieter menus, captions as the main panel ================= */
+  /* ================= learning-app look: course cards, colourful tiles, a dark lecture screen for captions ================= */
   :root {
-    --bg: #f6f7fb; --glow: rgba(79,70,229,.10); --panel: #ffffff; --soft: #f0f2f7; --text: #121826; --muted: #5d667a; --line: #e4e7ef;
-    --accent: #4f46e5; --accent-2: #4f46e5; --accent-soft: #eceeff; --seg-on: #ffffff; --radius: 16px;
-    --shadow: 0 1px 2px rgba(18,24,38,.05), 0 4px 16px rgba(18,24,38,.05);
+    --bg: #f5f7fa; --glow: rgba(29,86,219,.10); --panel: #ffffff; --soft: #f1f4f9; --text: #14213d; --muted: #566179; --line: #dfe5ee;
+    --accent: #1d56db; --accent-2: #1d56db; --accent-soft: #e6eefc; --seg-on: #ffffff; --radius: 14px;
+    --sun: #ffc93c; --ink: #101c3a; --tint: 13%;
+    --shadow: 0 1px 3px rgba(20,33,61,.07);
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg: #0c0f16; --glow: rgba(129,140,248,.12); --panel: #141925; --soft: #1b2130; --text: #eef1f7; --muted: #9aa4b8; --line: #262d3d;
-    --accent: #8b93ff; --accent-2: #8b93ff; --accent-soft: #232a4d; --accent-text: #0c0f16; --seg-on: #262d44;
-    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3); } }
+    --bg: #0d1220; --glow: rgba(110,156,255,.12); --panel: #161d2f; --soft: #1e2740; --text: #eef2fb; --muted: #a3aec6; --line: #2a3552;
+    --accent: #7ba6ff; --accent-2: #7ba6ff; --accent-soft: #20325e; --accent-text: #0d1220; --seg-on: #2a3860; --ink: #1b2a55; --tint: 24%;
+    --shadow: 0 1px 3px rgba(0,0,0,.4); } }
   body { background: var(--bg) !important; }
-  header { background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 1px solid transparent; }
-  h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.02em; }
+  header { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  h1 { font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; }
   header img, #lmNav .lm-logo img { box-shadow: none; border-radius: 10px; }
   .card { border: 1px solid var(--line); box-shadow: var(--shadow); }
-  button { border-radius: 12px; font-weight: 600; }
+  button { border-radius: 10px; font-weight: 700; }
   button.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: none; }
-  select, input[type=text], input[type=search], input[type=email], input[type=password] { border-radius: 12px; }
-  .langbar select { font-size: 1rem; font-weight: 600; padding: 12px 36px 12px 14px; border-radius: 12px; }
-  .arrow { width: 36px; height: 36px; background: transparent; border: 1px solid var(--line); }
-  .seg { border-radius: 12px; } .seg button { border-radius: 9px; }
-  .feat { border-radius: 14px; background: var(--panel); }
+  select, input[type=text], input[type=search], input[type=email], input[type=password] { border-radius: 10px; }
+  .langbar select { font-size: 1rem; font-weight: 650; padding: 12px 36px 12px 14px; border-radius: 10px; }
+  .seg { border-radius: 10px; } .seg button { border-radius: 8px; }
+  .feat { border-radius: 12px; background: var(--panel); }
   .feat .ic { background: var(--soft); color: var(--muted); border-radius: 10px; }
-  .feat[aria-pressed=true] { background: var(--panel); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
-  .feat[aria-pressed=true] .ic { background: var(--accent-soft); color: var(--accent); }
-  #sessionBtn { background: var(--accent) !important; box-shadow: none !important; border-radius: 14px; min-height: 54px; }
-  .captions-head h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-  #log { border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
-  .row .dst { font-size: 1.12rem; line-height: 1.5; }
-  /* sidebar: titles only, a filled pill for the page you are on */
-  #lmNav .lm-item { min-height: 44px; border-radius: 10px; font-weight: 600; }
+  .feat[aria-pressed=true] { background: var(--accent-soft); border-color: transparent; }
+  .feat[aria-pressed=true] .ic { background: var(--accent); color: var(--accent-text); }
+  #sessionBtn:not(.live) { background: var(--sun) !important; color: #14213d !important; }
+  #sessionBtn { box-shadow: none !important; border-radius: 12px; min-height: 54px; font-weight: 800; }
+
+  /* menu */
+  #lmNav .lm-item { min-height: 46px; border-radius: 10px; font-weight: 650; }
   #lmNav .lm-item small { display: none; }
-  #lmNav .lm-item[aria-current=page] { background: var(--accent-soft); box-shadow: none; color: var(--accent); }
-  @media (min-width: 900px) { #lmNav { border-right: 1px solid var(--line); } }
-  @media (max-width: 899px) { #lmNav { border-top: 1px solid var(--line); box-shadow: none; grid-template-columns: repeat(4, minmax(0, 1fr)); } #lmNav .lm-item { font-size: .74rem; padding: 4px 2px; } }
-  @media (max-width: 640px) { .langbar { grid-template-columns: 1fr 1fr; } .langbar .arrow { display: none; } }
-  /* laptop: controls on the left, captions as the big panel on the right */
+  #lmNav .lm-item[aria-current=page] { background: var(--accent); box-shadow: none; color: var(--accent-text); }
+  #lmNav .lm-item[aria-current=page] .lm-badge { background: var(--accent-text); color: var(--accent); }
+  #lmNav .lm-short { display: none; }
+  @media (max-width: 899px) {
+    #lmNav { box-shadow: 0 -2px 12px rgba(20,33,61,.07); grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; gap: 0; }
+    #lmNav .lm-item { font-size: .73rem; padding: 4px 0; }
+    #lmNav .lm-item[aria-current=page] { background: transparent; color: var(--accent); }
+    #lmNav .lm-item[aria-current=page] .lm-badge { background: var(--accent); color: var(--accent-text); }
+    #lmNav .lm-badge { right: calc(50% - 28px); top: 3px; min-width: 18px; height: 18px; padding: 0 5px; font-size: .68rem; }
+    #lmNav .lm-long { display: none; } #lmNav .lm-short { display: inline; }
+  }
+
+  /* captions = a dark lecture screen */
+  .captions-head h2 { font-size: 1.1rem; font-weight: 800; }
+  #log, #log:empty { --text: #ffffff; --muted: #aab8da; --line: rgba(255,255,255,.12); --accent: #ffd769; --accent-soft: rgba(255,215,105,.15); --error: #ff9aa2;
+    color: #fff; background: #101c3a; border: 0; border-radius: 16px; box-shadow: none; scrollbar-color: rgba(255,255,255,.3) transparent; }
+  .row .dst { font-size: 1.2rem; line-height: 1.5; }
+  @media (max-width: 640px) { .langbar { grid-template-columns: 1fr 1fr; } .langbar .arrow { display: none; } #cn { margin-top: 0 !important; order: -1; }
+    .dock { background: var(--panel) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }
+    body:has(#sessionBtn.live) #app > section:not(#cn) { order: -2; } }
   @media (min-width: 1000px) {
     body[data-page=live] main:has(#cn:not([hidden])) { display: block !important; }
-    body[data-page=live] #app { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); column-gap: 24px; row-gap: 16px; align-items: start; }
-    body[data-page=live] #app > .hero { grid-column: 1; grid-row: 2; }
-    body[data-page=live] main:has(#cn:not([hidden])) #app > #cn, body[data-page=live] #app > #cn { grid-column: 1 !important; grid-row: 1 !important; margin-top: 0 !important; position: static !important; max-height: none !important; overflow: visible !important; }
+    body[data-page=live] #app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); grid-template-rows: auto auto 1fr; column-gap: 24px; row-gap: 16px; align-items: start; }
+    body[data-page=live] main:has(#cn:not([hidden])) #app > #cn, body[data-page=live] #app > #cn { grid-column: 2 !important; grid-row: 1 !important; margin-top: 0 !important; position: static !important; max-height: none !important; overflow: visible !important; }
+    body[data-page=live] #app > .hero { grid-column: 2; grid-row: 2; }
+    body[data-page=live] #app > .card { padding: 20px; }
+    body[data-page=live] #app > section:not(#cn) { grid-column: 1; grid-row: 1 / span 3; }
+    body[data-page=live] #app > #installHint { grid-column: 1 / -1; }
     body[data-page=live] .langbar { grid-template-columns: 1fr 1fr; } body[data-page=live] .langbar .arrow { display: none; }
     body[data-page=live] .features { grid-template-columns: 1fr; } body[data-page=live] .feat { min-height: 52px; } body[data-page=live] .feat .ic { display: none; }
-    body[data-page=live] .feat .txt { font-size: .98rem; }
-    body[data-page=live] #app > section:not(#cn) { grid-column: 2; grid-row: 1 / span 3; }
-    body[data-page=live] #app > #installHint { grid-column: 1; }
-    body[data-page=live] #log { height: calc(100dvh - 250px); min-height: 420px; }
-    body[data-page=live] .dock { padding-top: 8px; }
+    body[data-page=live] #log { height: calc(100dvh - 215px); min-height: 420px; padding: 8px 28px; }
     body[data-page=live] #sessionBtn { width: 100%; }
   }
+
+  /* ---- Home ---- */
+  body:not([data-page=home]) #homePage { display: none !important; }
+  body[data-page=home] main > :not(header):not(#homePage) { display: none !important; }
+  body:not([data-page=live]) { --dock-h: 0px; }
+  #homePage { display: flex; flex-direction: column; gap: 30px; }
+  #homePage h2 { font-size: 1.3rem; font-weight: 800; margin: 0; }
+  .hm-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 20px; padding: 36px 40px; border-radius: 20px; background: var(--ink); color: #fff; }
+  .hm-hero h2 { font-size: clamp(1.55rem, 3.2vw, 2.25rem) !important; line-height: 1.15; letter-spacing: -.03em; max-width: 15em; }
+  .hm-hero p { margin: 10px 0 20px; color: #c6d2ee; font-size: 1.02rem; max-width: 32em; }
+  .hm-cta { display: flex; flex-wrap: wrap; gap: 10px; }
+  .hm-cta button { min-height: 48px; padding: 10px 20px; }
+  .hm-cta .hm-go { background: var(--sun); color: #14213d; }
+  .hm-cta .hm-alt { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.45); }
+  .hm-cta .lm-ic { width: 18px; height: 18px; }
+  .hm-hero > svg { width: 100%; max-height: 220px; }
+  .hm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .hm-link { background: transparent; color: var(--accent); min-height: 40px; padding: 4px 6px; font-size: .95rem; }
+  .hm-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .hm-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); white-space: normal; }
+  .hm-cover { position: relative; display: block; height: 112px; background: var(--c); color: #fff; overflow: hidden; }
+  .hm-cover > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hm-cover .lm-ic { position: absolute; left: 16px; bottom: 14px; width: 40px; height: 40px; }
+  .hm-live { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 6px; background: #d42a3f; font-size: .75rem; font-weight: 800; }
+  .hm-body { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; flex: 1; }
+  .hm-title { font-weight: 750; font-size: 1rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .hm-meta { color: var(--muted); font-size: .84rem; font-weight: 500; }
+  .hm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .hm-tile { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 14px; text-align: left; border-radius: 14px; background: color-mix(in srgb, var(--c) var(--tint), var(--panel)); color: var(--text); min-height: 76px; white-space: normal; }
+  .hm-tile .hm-ti { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--c); color: #fff; }
+  .hm-tile .hm-ti .lm-ic { width: 24px; height: 24px; }
+  .hm-tile > span:last-child { min-width: 0; }
+  .hm-tile b { display: block; font-size: .98rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .hm-tile small { display: block; margin-top: 2px; color: var(--muted); font-weight: 500; font-size: .84rem; line-height: 1.3; }
+  .hm-todo { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; white-space: normal; }
+  .hm-todo .lm-ic { flex: none; width: 20px; height: 20px; color: var(--accent); }
+  .hm-todo span:nth-child(2) { flex: 1; min-width: 0; }
+  @media (hover: hover) { .hm-card, .hm-tile { transition: transform .15s, box-shadow .15s; } .hm-card:hover, .hm-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(20,33,61,.13); filter: none; } }
+  @media (max-width: 1100px) { .hm-cards, .hm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 720px) {
+    #homePage { gap: 26px; }
+    .hm-hero { grid-template-columns: 1fr; padding: 24px 20px; border-radius: 16px; } .hm-hero > svg { display: none; }
+    .hm-hero p { font-size: .96rem; margin: 8px 0 16px; } .hm-cta button { flex: 1 1 auto; }
+    .hm-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 2px 14px 6px; scroll-padding: 14px; gap: 12px; scrollbar-width: none; }
+    .hm-card { flex: 0 0 68%; scroll-snap-align: start; } .hm-cover { height: 100px; }
+    .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .hm-tile { flex-direction: column; align-items: flex-start; gap: 10px; }
+  }
+
+  /* the same subject colours on the other pages */
+  .lm-class .lm-cic { width: 38px; height: 38px; border-radius: 10px; background: var(--c, var(--accent)); color: #fff; }
+  .lm-class .lm-cic .lm-ic { width: 20px; height: 20px; }
+  .lm-ghead .fold { color: var(--c, var(--accent)) !important; }
+  .lm-ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+  .lm-ccards > .lm-blank { grid-column: 1 / -1; }
+  .lm-ccard { margin: 0; padding: 14px 16px 14px; border-radius: 12px; box-shadow: var(--shadow); font-weight: 500; white-space: normal; }
+  .lm-ccard b { display: block; font-size: 1.02rem; font-weight: 750; }
+  .lm-ccard small { display: block; margin: 5px 0 8px; font-size: .82rem; }
+  .lm-ccard small i { font-style: normal; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--c) var(--tint), var(--panel)); color: var(--text); font-weight: 650; }
+  .lm-ccard .lm-wmeta { font-size: .9rem; line-height: 1.45; }
+  body[data-page=concepts] main { max-width: 1080px; }
+  .lm-rcard { border-radius: 12px; }
+  #cnGate .authlinks button { width: auto; min-height: 40px; padding: 4px; font-size: .9rem; }
 `;
 document.head.append(css);
 
@@ -553,15 +637,16 @@ const sessionById = (id) => A().sessions.find((s) => s.id === id);
 
 // ---------- navigation ----------
 const PAGES = {
-  notes: { label: "Class notes", sub: "Your classes, folders and questions", title: "Class notes" },
-  live: { label: "Live translation", sub: "with class", title: "Live translation", subtitle: "Real-time translation for any class or meeting" },
-  concepts: { label: "Concepts", sub: "Your wiki across all classes", title: "Concepts" },
-  reminders: { label: "Reminders", sub: "Homework and things to revisit", title: "Reminders" },
+  home: { label: "Home", short: "Home", sub: "", title: "Home" },
+  live: { label: "Live translation", short: "Live", sub: "with class", title: "Live translation", subtitle: "Real-time translation for any class or meeting" },
+  notes: { label: "Class notes", short: "Notes", sub: "Your classes, folders and questions", title: "Class notes" },
+  concepts: { label: "Concepts", short: "Concepts", sub: "Your wiki across all classes", title: "Concepts" },
+  reminders: { label: "Reminders", short: "To do", sub: "Homework and things to revisit", title: "Reminders" },
 };
 const nav = h("nav", { id: "lmNav", "aria-label": "Main" },
   h("div", { class: "lm-logo" }, h("img", { src: "icons/icon-192.png", alt: "" }), h("b", {}, "ClassEcho"), h("button", { type: "button", class: "lm-navtoggle", id: "lmNavToggle", "aria-label": "Collapse sidebar", "aria-expanded": "true", title: "Collapse sidebar" }, icon("chev"))),
   ...Object.entries(PAGES).map(([key, p]) => h("button", { type: "button", class: "lm-item", "data-page": key, title: p.label, onclick: () => setPage(key) },
-    icon(key), h("span", { class: "lm-lbl" }, p.label, h("small", {}, p.sub)), key === "reminders" ? h("span", { class: "lm-badge", id: "lmRemBadge", hidden: true }) : null)),
+    icon(key), h("span", { class: "lm-lbl" }, h("span", { class: "lm-long" }, p.label), h("span", { class: "lm-short", "aria-hidden": "true" }, p.short), h("small", {}, p.sub)), key === "reminders" ? h("span", { class: "lm-badge", id: "lmRemBadge", hidden: true }) : null)),
   h("div", { class: "lm-foot", id: "lmFoot" }, h("span", {}, "Notes follow your account on every device."), h("div", { class: "lm-meter", id: "lmMeter", hidden: true })));
 document.body.prepend(nav);
 
@@ -586,9 +671,10 @@ function setPage(page, { remember = true } = {}) {
     if (b.dataset.page === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   const head = $("header h1"), sub = $("header .brand small");
-  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : page === "concepts" ? "Concepts" : "ClassEcho";
+  if (head) head.textContent = page === "notes" ? "Class notes" : page === "reminders" ? "Reminders" : page === "concepts" ? "Concepts" : page === "live" ? "Live class" : "Home";
   if (sub) sub.textContent = page === "notes" ? "Your classes, folders and questions" : page === "reminders" ? "Homework and things to revisit, picked up from your classes" : page === "concepts" ? "Concepts and how they connect, with the lecture quote behind each" : PAGES.live.subtitle;
   document.title = page === "notes" ? "Class notes · ClassEcho" : page === "reminders" ? "Reminders · ClassEcho" : page === "concepts" ? "Concepts · ClassEcho" : "ClassEcho";
+  if (page === "home") renderHome();
   if (page === "notes") renderAll();
   if (page === "reminders") renderReminders();
   if (page === "concepts") renderWiki();
@@ -609,6 +695,8 @@ const page = h("section", { id: "notesPage", "data-view": "list", hidden: false 
   h("div", { class: "lm-col lm-libcol", id: "lmLib" }),
   h("div", { class: "lm-col lm-chatcol", id: "lmChat" }));
 $("main").append(page);
+const homePage = h("section", { id: "homePage", "aria-label": "Home" });
+$("main").append(homePage);
 const remPage = h("section", { id: "remindersPage", "aria-label": "Reminders" });
 $("main").append(remPage);
 const wikiPage = h("section", { id: "conceptsPage", "aria-label": "Concepts", class: "lm-wpage" });
@@ -664,7 +752,7 @@ function renderListBody() {
       onclick: (e) => { e.stopPropagation(); startClassIn(f.id); } }, icon("live"));
     const head = h("div", { class: "lm-ghead", role: "button", tabindex: "0", "aria-expanded": String(open),
       onclick: () => toggleFolder(f.id), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(f.id); } } },
-      icon("chev", "chev"), icon("folder", "fold"), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), startBtn, more);
+      icon("chev", "chev"), (() => { const ic = icon("folder", "fold"); ic.style.setProperty("--c", subjectLook(f.name).color); return ic; })(), h("span", { class: "lm-gname" }, f.name), h("span", { class: "lm-count" }, String(inside.length)), startBtn, more);
     const group = h("div", { class: `lm-group${open ? " open" : ""}`, "data-folder": String(f.id) }, head,
       open && h("div", { class: "lm-kids" },
         list.length ? list.map(classRow) : h("div", { class: "lm-none" }, "No classes in this folder yet. Tap the ", icon("live"), " mic to start one, or drag a class here."),
@@ -706,7 +794,7 @@ function classRow(s) {
     onclick: () => openClass(s.id), onkeydown: (e) => { if (e.key === "Enter") openClass(s.id); },
     ondragstart: (e) => { e.dataTransfer.setData("text/plain", String(s.id)); e.dataTransfer.effectAllowed = "move"; row.classList.add("dragging"); },
     ondragend: () => row.classList.remove("dragging") },
-    h("span", { class: `lm-cic${rec ? " rec" : ""}`, "aria-hidden": "true" }, icon("notes")),
+    h("span", { class: `lm-cic${rec ? " rec" : ""}`, "aria-hidden": "true", style: `--c:${lookOf(s).color}` }, icon(lookOf(s).icon)),
     h("div", { class: "lm-ctext" },
       h("div", { class: "lm-ctitle" }, s.title),
       h("div", { class: "lm-cmeta" }, rec ? h("span", { class: "lm-rec" }, "Recording ") : null, meta)),
@@ -1584,11 +1672,11 @@ async function renderWiki() {
     const found = api.wiki.listConcepts(wiki, S.wq);
     if (!found.length) return [h("div", { class: "lm-blank" }, h("div", {}, h("div", { class: "lm-big" }, icon("concepts")), h("h3", {}, S.wq ? "No concept matches" : "No concepts yet"),
       h("p", {}, S.wq ? "Try another word." : "Pick a finished class above and press Add class to wiki. Gemini lists the concepts the teacher taught, and each one is kept only with a quote that really appears in the lecture.")))];
-    return found.map((c) => h("button", { type: "button", class: "lm-ccard", onclick: () => { S.wid = c.id; renderWiki(); } },
-      h("b", {}, c.name), h("small", {}, ` · ${c.subject} · ${c.sources.length} ${c.sources.length === 1 ? "mention" : "mentions"}`),
+    return found.map((c) => h("button", { type: "button", class: "lm-ccard", style: `--c:${subjectLook(c.subject).color}`, onclick: () => { S.wid = c.id; renderWiki(); } },
+      h("b", {}, c.name), h("small", {}, h("i", {}, c.subject), ` ${c.sources.length} ${c.sources.length === 1 ? "mention" : "mentions"}`),
       c.definition ? h("div", { class: "lm-wmeta" }, c.definition) : null));
   };
-  const list = h("div", {}, ...cards());
+  const list = h("div", { class: "lm-ccards" }, ...cards());
   const empty = !Object.keys(wiki.concepts).length;
   const tools = h("details", { class: "lm-wfold", open: empty || S.wbusy || S.wtoolsOpen },
     h("summary", { onclick: (e) => { S.wtoolsOpen = !e.currentTarget.parentElement.open; } }, "Add or update classes"), h("div", { class: "lm-wtools" }, pick), h("div", { class: "lm-wtools" }, build, paste, exp));
@@ -1754,12 +1842,99 @@ function updateFoot() {
     : api.ready ? "Signed in: your notes are saved online and appear on every device you sign in on."
       : "Sign in (Settings) to save notes online. Until then they stay on this device.";
 }
-document.addEventListener("cn-change", () => { updateFoot(); updateMeter(); updateRemBadge(); if (S.page === "reminders") renderReminders(); if (S.page === "concepts") renderWiki(); });
+document.addEventListener("cn-change", () => { updateFoot(); updateMeter(); updateRemBadge(); if (S.page === "home") renderHome(); if (S.page === "reminders") renderReminders(); if (S.page === "concepts") renderWiki(); });
 // A reminder picked up while a class is running: tell the person right away.
 document.addEventListener("cn-reminder", (e) => {
   const t = e.detail?.titles ?? [];
   if (t.length) toast(`Reminder added: ${t[0]}${t.length > 1 ? ` (+${t.length - 1} more)` : ""}`, 6000);
 });
+
+// ---------- Home ----------
+// Each subject (folder) gets its own colour and picture, worked out from its name, so the same subject looks the
+// same on Home, in Class notes and in Concepts. White icons are readable on every one of these colours.
+const COLORS = ["#1d56db", "#b8451f", "#0f766e", "#a62f6d", "#6b4fc4", "#94620a", "#2f7a35", "#b3303f"];
+function subjectLook(name) {
+  const n = String(name || "General").toLowerCase();
+  let sum = 0; for (const ch of n) sum = (sum * 31 + ch.codePointAt(0)) >>> 0;
+  const ic = /strateg|business|market|manage|financ|consult|econom|product/.test(n) ? "brief"
+    : /math|algebra|statist|calcul|probab/.test(n) ? "calc"
+      : /machine|\bml\b|learning|data|eda|analy|science/.test(n) ? "chart"
+        : /cod(e|ing)|program|python|\bjava|\bsql|web|agent|\bai\b|automation|software/.test(n) ? "code" : "book";
+  return { color: COLORS[sum % COLORS.length], icon: ic };
+}
+const lookOf = (s) => subjectLook(A().folders.find((f) => f.id === s.folderId)?.name ?? s.title);
+const COVER = '<svg viewBox="0 0 240 112" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="13" opacity=".17"><circle cx="205" cy="20" r="28"/><circle cx="205" cy="20" r="56"/><circle cx="205" cy="20" r="84"/></g></svg>';
+// The banner picture: speech going in on the left, neat notes coming out on the right. Our own drawing.
+const HERO_ART = '<svg viewBox="0 0 360 220" aria-hidden="true"><g fill="#7ba6ff"><rect x="8" y="92" width="10" height="36" rx="5"/><rect x="28" y="70" width="10" height="80" rx="5"/><rect x="48" y="46" width="10" height="128" rx="5"/><rect x="68" y="78" width="10" height="64" rx="5"/><rect x="88" y="58" width="10" height="104" rx="5"/><rect x="108" y="90" width="10" height="40" rx="5"/></g><path d="M132 110h30m-10-10 10 10-10 10" fill="none" stroke="#ffc93c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="196" y="22" width="150" height="186" rx="14" fill="#2b4a9b"/><rect x="180" y="12" width="150" height="186" rx="14" fill="#fff"/><rect x="198" y="34" width="78" height="12" rx="6" fill="#14213d"/><g fill="#d3ddf2"><rect x="198" y="60" width="114" height="8" rx="4"/><rect x="198" y="76" width="96" height="8" rx="4"/></g><rect x="198" y="98" width="114" height="34" rx="8" fill="#ffc93c"/><rect x="208" y="111" width="72" height="8" rx="4" fill="#14213d"/><g fill="#d3ddf2"><rect x="198" y="146" width="108" height="8" rx="4"/><rect x="198" y="162" width="70" height="8" rx="4"/></g></svg>';
+
+const tile = (color, ic, title, sub, onclick) => h("button", { type: "button", class: "hm-tile", style: `--c:${color}`, onclick },
+  h("span", { class: "hm-ti", "aria-hidden": "true" }, icon(ic)), h("span", {}, h("b", {}, title), h("small", {}, sub)));
+const section = (title, link, body) => h("div", {}, h("div", { class: "hm-head" }, h("h2", {}, title),
+  link ? h("button", { type: "button", class: "hm-link", onclick: link.run }, link.label) : null), body);
+
+function goToClass(id) {
+  const f = sessionById(id)?.folderId; if (f != null) { S.open.add(f); store.set("lm_open_folders", [...S.open]); }
+  openClass(id); setPage("notes", { remember: false }); }
+function goToFolder(id) {
+  S.open.add(id); store.set("lm_open_folders", [...S.open]);
+  S.sel = null; S.selFolder = id; S.view = "list";
+  setPage("notes", { remember: false });
+}
+// Study tools work on one class, so ask which one first. Nothing is sent to Gemini until a class is chosen.
+async function studyWith(special) {
+  const quick = QUICK.find((q) => q.special === special);
+  const list = [...A().sessions].sort(byNewest);
+  if (!list.length) { toast("Record a class first, or paste a transcript on the Concepts page."); return; }
+  const id = await dialog((dlg, finish) => {
+    dlg.append(h("h3", {}, `${quick.label}: which class?`), h("p", {}, quick.hint),
+      h("div", { class: "lm-radios", style: "max-height:46vh;overflow:auto" }, list.map((x) => h("button", { type: "button", class: "secondary small lm-addto", onclick: () => finish(x.id) },
+        x.title, h("small", {}, new Date(x.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }))))),
+      h("div", { class: "lm-acts" }, h("button", { type: "button", class: "secondary", onclick: () => finish(null) }, "Cancel")));
+  });
+  if (id == null || !sessionById(id)) return;
+  goToClass(id);
+  if (special === "talk") talkItThrough(sessionById(id)); else send(quick.label, quick);
+}
+
+function classCard(s) {
+  const look = lookOf(s), api = A();
+  const folder = api.folders.find((f) => f.id === s.folderId);
+  const cover = h("span", { class: "hm-cover", html: COVER });
+  cover.append(icon(look.icon));
+  if (api.recordingId === s.id) cover.append(h("span", { class: "hm-live" }, "LIVE"));
+  return h("button", { type: "button", class: "hm-card", style: `--c:${look.color}`, onclick: () => goToClass(s.id) }, cover,
+    h("span", { class: "hm-body" }, h("span", { class: "hm-title" }, s.title),
+      h("span", { class: "hm-meta" }, `${folder ? `${folder.name} · ` : ""}${new Date(s.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`)));
+}
+
+function renderHome() {
+  const api = A(); if (!api || S.page !== "home") return;
+  const list = [...api.sessions].sort(byNewest);
+  const live = api.recordingId != null ? sessionById(api.recordingId) : null;
+  const todo = (api.reminders ?? []).filter((r) => !r.done);
+  const hero = h("div", { class: "hm-hero", html: HERO_ART });
+  hero.prepend(h("div", {},
+    h("h2", {}, live ? `${live.title} is live now` : "Follow every class, in your language"),
+    h("p", {}, live ? "Captions and notes are being saved while your teacher talks." : "Start a class and get live captions, notes and answers to your questions."),
+    h("div", { class: "hm-cta" },
+      live ? h("button", { type: "button", class: "hm-go", onclick: () => setPage("live") }, icon("live"), "Open live class")
+        : h("button", { type: "button", class: "hm-go", onclick: () => startClassIn(null) }, icon("live"), "Start a class"),
+      h("button", { type: "button", class: "hm-alt", onclick: () => setPage("concepts") }, "Ask your classes"))));
+  const kids = [hero];
+  if (list.length) kids.push(section("Continue learning", { label: "See all", run: () => setPage("notes") }, h("div", { class: "hm-cards" }, list.slice(0, 4).map(classCard))));
+  if (api.folders.length) kids.push(section("Your subjects", { label: "New folder", run: () => makeFolder() }, h("div", { class: "hm-tiles" }, api.folders.map((f) => {
+    const n = list.filter((s) => s.folderId === f.id).length, look = subjectLook(f.name);
+    return tile(look.color, look.icon, f.name, `${n} class${n === 1 ? "" : "es"}`, () => goToFolder(f.id));
+  }))));
+  kids.push(section("Study tools", null, h("div", { class: "hm-tiles" },
+    tile("#1d56db", "book", "Study guide", "Key terms and practice questions", () => studyWith("guide")),
+    tile("#b8451f", "cards", "Flashcards", "Test yourself", () => studyWith("cards")),
+    tile("#0f766e", "concepts", "Mind map", "See how ideas connect", () => studyWith("map")),
+    tile("#a62f6d", "talk", "Talk it through", "Spoken questions, then a score", () => studyWith("talk")))));
+  if (todo.length) kids.push(section("To do", { label: `See all (${todo.length})`, run: () => setPage("reminders") }, h("div", {}, todo.slice(0, 3).map((r) =>
+    h("button", { type: "button", class: "hm-todo", onclick: () => setPage("reminders") }, icon("reminders"), h("span", {}, r.title), r.dueText ? h("span", { class: "lm-rdue" }, r.dueText) : null)))));
+  homePage.replaceChildren(...kids);
+}
 
 // ---------- start ----------
 function init() {
@@ -1768,8 +1943,9 @@ function init() {
       h("h3", {}, "Class notes could not load"), h("p", {}, "Check your internet connection and reload the page."),
       h("button", { type: "button", onclick: () => location.reload() }, "Reload"))));
   }
-  const saved = store.get("lt_page");
-  const start = saved === "notes" || saved === "reminders" ? saved : "live";
+  // Open on Home like a learning app. Without a Gemini key nothing works yet, so go where the key is asked for.
+  let hasKey = false; try { hasKey = !!localStorage.getItem("gemini_api_key"); } catch { /* storage blocked */ }
+  const start = hasKey ? "home" : "live";
   setPage(start, { remember: false });
 }
 init();
