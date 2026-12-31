@@ -303,6 +303,9 @@ css.textContent = `
   #cnGate input[type=password], #cnGate input[type=text] { width: 100%; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel);
     border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 12px; padding: 12px 14px; min-height: 48px; box-sizing: border-box; }
   #cnGate .authtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--soft, rgba(128,128,128,.12)); }
+  #cnGate .authlinks { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+  #cnGate .authlinks[hidden] { display: none; }
+  #cnGate .authtabs[hidden] { display: none; }
   #cnGate .authtabs button { min-height: 40px; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 600; box-shadow: none; }
   #cnGate .authtabs button[aria-selected=true] { background: var(--panel); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
   .pwwrap { position: relative; }
@@ -342,39 +345,42 @@ panel.id = "cn";
 panel.className = "card";
 panel.hidden = true;
 panel.innerHTML = `
-  <h2>Class setup</h2>
+  <h2 style="font-size:1rem;margin-bottom:10px">Class name</h2>
 
   <div id="cnMain" hidden>
     <p id="cnImport" class="note" hidden></p>
     <select id="cnSession" hidden></select>
-    <p class="note" id="cnIntro" style="margin-top:0">Give a new class a name (required), or choose an existing class in <b>Start as</b> to add to it. Notes record when <b>Class notes</b> is switched on above and the session is started. For a Google Meet or Zoom call, choose type <b>Meeting</b>. To add to an old class, use <b>Continue recording</b> on the Class notes page.</p>
-    <label>Start as <select id="cnPick"></select></label>
-    <p id="cnFolderNote" class="note" hidden></p>
-    <div style="margin-top:10px">
-      <label>Where is the class? <select id="cnWhere">
-        <option value="mic">In person (microphone)</option>
-        <option value="meeting">Online on Zoom / Meet (share the tab's sound)</option>
-      </select></label>
-      <p class="note" id="cnWhereNote" style="margin:4px 0 0" hidden>When you start, the browser asks which tab to share. Pick the Zoom/Meet tab and tick "Also share tab audio". Works on a computer in Chrome, Edge or Brave, not on phones.</p>
-    </div>
-    <div id="cnKindRow" style="margin-top:10px">
-      <label>Type <select id="cnKind">
-        <option value="class">Class (lecture notes)</option>
-        <option value="meeting">Meeting (notes with decisions and action items)</option>
-      </select></label>
-    </div>
-    <div class="keyrow" style="margin-top:10px">
-      <input id="cnTitle" type="text" placeholder="Class name (required), e.g. EDA – Outliers" aria-required="true" maxlength="120">
+    <div class="keyrow">
+      <input id="cnTitle" type="text" placeholder="Class name (required)" aria-required="true" maxlength="120">
       <button id="cnStart">Start recording notes</button>
       <button id="cnEnd" class="secondary" hidden>End class</button>
     </div>
     <p id="cnMatch" class="note" hidden></p>
-
     <p id="cnStatus" class="note"></p>
-    <p id="cnUsage" class="note" style="margin:6px 0 0"></p>
+    <details class="more" id="cnOpts">
+      <summary>Class options: add to an old class, online class, meeting</summary>
+      <p class="note" id="cnIntro" style="margin-top:0">To add to an existing class, choose it in <b>Start as</b>. For Zoom or Meet, set <b>Where</b> to online.</p>
+      <label>Start as <select id="cnPick"></select></label>
+      <p id="cnFolderNote" class="note" hidden></p>
+      <div style="margin-top:10px">
+        <label>Where is the class? <select id="cnWhere">
+          <option value="mic">In person (microphone)</option>
+          <option value="meeting">Online on Zoom / Meet (share the tab's sound)</option>
+        </select></label>
+        <p class="note" id="cnWhereNote" style="margin:4px 0 0" hidden>When you start, the browser asks which tab to share. Pick the Zoom/Meet tab and tick "Also share tab audio". Works on a computer in Chrome, Edge or Brave, not on phones.</p>
+      </div>
+      <div id="cnKindRow" style="margin-top:10px">
+        <label>Type <select id="cnKind">
+          <option value="class">Class (lecture notes)</option>
+          <option value="meeting">Meeting (notes with decisions and action items)</option>
+        </select></label>
+      </div>
+      <p id="cnUsage" class="note" style="margin:10px 0 0"></p>
+    </details>
   </div>
 `;
-document.querySelector("main").append(panel);
+// The class name sits right under the language row, next to the Start button, instead of far below the captions.
+{ const hero = document.querySelector("#app .hero"); if (hero) hero.after(panel); else document.querySelector("main").append(panel); }
 const $ = (id) => panel.querySelector("#" + id);
 
 let lastStatus = { text: "", bad: false };
@@ -849,12 +855,7 @@ function buildGate() {
       <p class="tag-line">Understand any class, in real time.</p>
       <p id="cnGateLead" class="note">Checking your sign-in…</p>
       <div id="cnGateForm" hidden>
-        <ul>
-          <li><span class="ic">🎧</span><span><b>Live translation</b><small>Hear any language, read it in yours.</small></span></li>
-          <li><span class="ic">📝</span><span><b>Automatic class notes</b><small>Structured notes written while the teacher talks.</small></span></li>
-          <li><span class="ic">💬</span><span><b>Ask and catch up</b><small>Ask questions, or summarise the part you missed.</small></span></li>
-        </ul>
-        <div class="authtabs" role="tablist" aria-label="How to sign in">
+        <div class="authtabs" role="tablist" aria-label="How to sign in" hidden>
           <button type="button" role="tab" id="cnTabPw" aria-selected="true">Password</button>
           <button type="button" role="tab" id="cnTabLink" aria-selected="false">Email link</button>
         </div>
@@ -872,6 +873,7 @@ function buildGate() {
             <button type="button" id="cnToggleMode" class="linklike">New here? Create an account</button>
             <button type="button" id="cnForgot" class="linklike">Forgot password?</button>
           </div>
+          <button type="button" id="cnSwitchTab" class="linklike">Email me a sign-in link instead</button>
         </div>
         <p id="cnAuthMsg" class="note">Your notes are saved to your account, on any device.</p>
       </div>
@@ -884,6 +886,7 @@ function buildGate() {
   g("cnPw").addEventListener("input", () => { if (authMode === "up") { showStrength(g("cnPw").value, "cnPwMeter", "cnPwHint"); authMsg("Choose a password of at least 8 characters with letters and numbers."); } });
   g("cnTabPw").onclick = () => setAuthTab("pw");
   g("cnTabLink").onclick = () => setAuthTab("link");
+  g("cnSwitchTab").onclick = () => setAuthTab(authTab === "pw" ? "link" : "pw");
   g("cnToggleMode").onclick = () => { authMode = authMode === "in" ? "up" : "in"; renderAuth(); };
   g("cnForgot").onclick = forgotPassword;
   g("cnPwShow").onclick = () => togglePwShow("cnPw", "cnPwShow");
@@ -905,7 +908,8 @@ function renderAuth() {
   g("cnForgot").hidden = authMode === "up";
   g("cnToggleMode").textContent = authMode === "in" ? "New here? Create an account" : "Already have an account? Sign in";
   g("cnSendCode").textContent = !pw ? "Email me a sign-in link" : authMode === "in" ? "Sign in" : "Create account";
-  authMsg(!pw ? "No password needed: we email you a link." : authMode === "up" ? "Choose a password of at least 8 characters with letters and numbers." : "Your notes are saved to your account, on any device.");
+  g("cnSwitchTab").textContent = pw ? "Email me a sign-in link instead" : "Use a password instead";
+  authMsg(!pw ? "No password needed: we email you a link." : authMode === "up" ? "Choose a password of at least 8 characters with letters and numbers." : "");
 }
 function setAuthTab(tab) { authTab = tab; renderAuth(); }
 function togglePwShow(inputId, btnId) {
@@ -1180,7 +1184,7 @@ async function offerImport() {
 
 // ---------- on page load ----------
 async function startApp() {
-  setStatus(`Switch on Class notes and press Start class session above. Notes are saved ${store === cloud ? "to your online account" : "on this device"}.`);
+  setStatus(`Type a class name, then press Start class session. Notes are saved ${store === cloud ? "to your online account" : "on this device"}.`);
   try {
     await refresh();
     offerImport();
